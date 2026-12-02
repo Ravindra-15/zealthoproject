@@ -12,7 +12,7 @@ export default function HealingCTASection() {
     <section className="py-8 lg:py-10 bg-white">
       <div className="max-w-[1500px] mx-auto px-5 sm:px-8 lg:px-12 grid lg:grid-cols-[0.95fr_1.05fr] gap-8 lg:gap-10 items-center">
         {/* left */}
-        <div className="max-w-[520px]">
+        <div className="max-w-[520px] mx-auto lg:mx-0 text-center lg:text-left">
          <h2 className="font-bold leading-[1.05]">
   <span className="block text-gray-800 text-[28px] sm:text-4xl md:text-5xl">
     Ready to start your
@@ -22,7 +22,7 @@ export default function HealingCTASection() {
     healing journey?
   </span>
 </h2>
-          <ul className="mt-6 space-y-3 mb-8">
+          <ul className="mt-6 space-y-3 mb-8 w-fit mx-auto lg:mx-0 flex flex-col items-start text-left">
             {points.map((p) => (
               <li key={p} className="flex items-center gap-3 text-gray-600 text-sm">
                 <Check size={16} className="text-teal-700 shrink-0" />

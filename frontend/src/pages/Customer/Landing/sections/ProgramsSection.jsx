@@ -158,10 +158,28 @@ export default function ProgramsSection() {
                     }
                   `}
                 >
-                  <div className="max-w-[520px]">
-                    <h3 className="text-[30px] lg:text-[35px] font-bold text-[#0F172A] leading-tight mb-4">
-                      {prog.title}
-                    </h3>
+                  <div className="w-full lg:w-auto max-w-[520px]">
+                    {/* phones / tablets: title left, Join Now right */}
+                    <div className="flex items-center justify-between gap-3 mb-4">
+                      <h3 className="text-[30px] lg:text-[35px] font-bold text-[#0F172A] leading-tight">
+                        {prog.title}
+                      </h3>
+                      <a
+                        href={prog.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={`
+                          lg:hidden shrink-0
+                          inline-flex items-center justify-center
+                          text-white text-sm font-semibold
+                          px-5 py-2.5 rounded-full
+                          transition-all duration-300
+                          ${prog.btnBg}
+                        `}
+                      >
+                        Join Now !
+                      </a>
+                    </div>
 
                     <p className="text-gray-600 text-sm sm:text-base lg:text-[19px] leading-relaxed mb-5 lg:mb-8">
                       {prog.subtitle}
@@ -172,7 +190,7 @@ export default function ProgramsSection() {
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`
-                        inline-flex items-center justify-center
+                        hidden lg:inline-flex items-center justify-center
                         text-white text-sm lg:text-base font-semibold
                         px-7 lg:px-10 py-3 rounded-full
                         transition-all duration-300
