@@ -423,18 +423,23 @@ const About = () => {
       {/* ============================================ */}
       <section className="bg-white">
         <div className="max-w-[1600px] mx-auto px-4 sm:px-6 md:px-8 lg:px-12 py-8 sm:py-10 md:py-12 lg:py-16">
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-6 sm:gap-8 md:gap-12 lg:gap-20 flex-wrap">
-            <p className="text-sm sm:text-base md:text-lg font-semibold text-[#0F2C3D]">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 sm:gap-8 md:gap-12 lg:gap-20">
+            <p className="text-sm sm:text-base md:text-lg font-semibold text-[#0F2C3D] shrink-0">
               Our Partners
             </p>
-            {PARTNERS.map((partner) => (
-              <img
-                key={partner.name}
-                src={partner.src}
-                alt={partner.name}
-                className="h-9 sm:h-12 md:h-14 lg:h-16 w-auto object-contain opacity-90 hover:opacity-100 transition-opacity"
-              />
-            ))}
+            {/* logos: centred in one row; swipe left / right when they don't fit */}
+            <div className="w-full sm:w-auto min-w-0 max-w-full overflow-x-auto snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="flex w-max mx-auto items-center gap-8 sm:gap-8 md:gap-12 lg:gap-20 px-2 py-1">
+                {PARTNERS.map((partner) => (
+                  <img
+                    key={partner.name}
+                    src={partner.src}
+                    alt={partner.name}
+                    className="snap-center shrink-0 h-10 sm:h-12 md:h-14 lg:h-16 w-auto object-contain opacity-90 hover:opacity-100 transition-opacity"
+                  />
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>
