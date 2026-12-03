@@ -161,7 +161,7 @@ export default function ProgramsSection() {
                   <div className="w-full lg:w-auto max-w-[520px]">
                     {/* phones / tablets: title left, Join Now right */}
                     <div className="flex items-center justify-between gap-3 mb-4">
-                      <h3 className="text-[30px] lg:text-[35px] font-bold text-[#0F172A] leading-tight">
+                      <h3 className="min-w-0 whitespace-nowrap text-[24px] min-[400px]:text-[27px] sm:text-[30px] lg:text-[35px] font-bold text-[#0F172A] leading-tight">
                         {prog.title}
                       </h3>
                       <a
@@ -169,10 +169,10 @@ export default function ProgramsSection() {
                         target="_blank"
                         rel="noopener noreferrer"
                         className={`
-                          lg:hidden shrink-0
+                          lg:hidden shrink-0 whitespace-nowrap
                           inline-flex items-center justify-center
-                          text-white text-sm font-semibold
-                          px-5 py-2.5 rounded-full
+                          text-white text-[13px] sm:text-sm font-semibold
+                          px-4 sm:px-5 py-2 sm:py-2.5 rounded-full
                           transition-all duration-300
                           ${prog.btnBg}
                         `}
