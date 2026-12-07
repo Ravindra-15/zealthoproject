@@ -5,6 +5,17 @@
  */
 
 const Doctor = require("../models/Doctor");
+const { DOCTOR_PROGRAMS } = require("../utils/doctorConstants");
+
+// 🏥 doctors shown in a program: those the admin picked it for, plus doctors
+// onboarded before programs existed (no list → every program). An unknown or
+// missing program (older app builds) shows every doctor, as before.
+const programMatch = (program) =>
+  DOCTOR_PROGRAMS.includes(program)
+    ? { $or: [{ programs: { $exists: false } }, { programs: null }, { programs: { $size: 0 } }, { programs: program }] }
+    : {};
+const isInProgram = (doctor, program) =>
+  !DOCTOR_PROGRAMS.includes(program) || !Array.isArray(doctor?.programs) || doctor.programs.length === 0 || doctor.programs.includes(program);
 const { buildZonedSlotDate, DEFAULT_TIMEZONE } = require("../utils/timezone");
 
 // ============================================
@@ -34,6 +45,7 @@ const listPublicDoctors = async ({
   limit = 10,
   search = "",
   specialty = "",
+  program = "",
 } = {}) => {
   const safePage = Math.max(parseInt(page, 10) || 1, 1);
   const safeLimit = Math.min(Math.max(parseInt(limit, 10) || 10, 1), 50);
@@ -69,9 +81,14 @@ const listPublicDoctors = async ({
     isActive: true,
     isProfileComplete: true,
     isFeatured: true,
-    $or: [
-      { featuredUntil: null },          // permanent
-      { featuredUntil: { $gt: now } },  // still within featured window
+    $and: [
+      {
+        $or: [
+          { featuredUntil: null }, // permanent
+          { featuredUntil: { $gt: now } }, // still within featured window
+        ],
+      },
+      programMatch(program),
     ],
   })
     .select(PUBLIC_FIELDS)
@@ -82,6 +99,8 @@ const listPublicDoctors = async ({
 
   // 🔒 Exclude featured doctors from normal results (avoid duplicates)
   query._id = { $nin: featuredIds };
+  // 🏥 only doctors shown in this program
+  query.$and = [programMatch(program)];
 
   const [total, doctors] = await Promise.all([
     Doctor.countDocuments(query),
@@ -113,11 +132,12 @@ const listPublicDoctors = async ({
 // 👁️ GET PUBLIC DOCTOR DETAILS
 // ============================================
 // Returns single doctor (for future detail page); same field whitelist
-const getPublicDoctorById = async (doctorId) => {
+const getPublicDoctorById = async (doctorId, program = "") => {
   const doctor = await Doctor.findOne({
     _id: doctorId,
     isActive: true,
     isProfileComplete: true,
+    ...programMatch(program),
   })
     .select(PUBLIC_FIELDS)
     .lean();
@@ -136,7 +156,7 @@ const getPublicDoctorById = async (doctorId) => {
  * @param {string} dateStr - "YYYY-MM-DD"
  * @returns {Promise<{ date, dayOfWeek, slots: [{ time, isBookable }] }> | null}
  */
-const getDayAvailability = async (doctorId, dateStr) => {
+const getDayAvailability = async (doctorId, dateStr, program = "") => {
   const Doctor = require("../models/Doctor");
   const AvailabilityTemplate = require("../models/AvailabilityTemplate");
   const TimeOff = require("../models/TimeOff");
@@ -151,6 +171,7 @@ const getDayAvailability = async (doctorId, dateStr) => {
     _id: doctorId,
     isActive: true,
     isProfileComplete: true,
+    ...programMatch(program),
   })
     .select("_id timezone")
     .lean();
@@ -264,6 +285,8 @@ const getDayAvailability = async (doctorId, dateStr) => {
 };
 
 module.exports = {
+  programMatch,
+  isInProgram,
   listPublicDoctors,
   getPublicDoctorById,
   getDayAvailability,

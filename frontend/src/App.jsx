@@ -86,6 +86,7 @@ import HabitConfigurator from "./pages/Admin/HabitConfigurator/HabitConfigurator
 import BodyProfileConfigurator from "./pages/Admin/BodyProfileConfigurator/BodyProfileConfigurator";
 import LegalContentEditor from "./pages/Admin/LegalContent/LegalContentEditor";
 import UserTrash from "./pages/Admin/Users/UserTrash";
+import ComparisonTableEditor from "./pages/Admin/ComparisonTable/ComparisonTableEditor";
 import ReferralEngine from "./pages/Admin/Referrals/ReferralEngine";
 import PortalUsers from "./pages/Admin/PortalUsers/PortalUsers";
 import ConsultationPricing from "./pages/Admin/ConsultationPricing/ConsultationPricing";
@@ -362,6 +363,14 @@ function App() {
             element={
               <SuperAdminRoute>
                 <LegalContentEditor />
+              </SuperAdminRoute>
+            }
+          />
+          <Route
+            path="comparison-table"
+            element={
+              <SuperAdminRoute>
+                <ComparisonTableEditor />
               </SuperAdminRoute>
             }
           />

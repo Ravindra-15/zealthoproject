@@ -110,6 +110,8 @@ const createDoctor = async (doctorData, createdBy) => {
     fullName: doctorData.fullName.trim(),
     domain: doctorData.domain.trim(),
     specializations: doctorData.specializations.map((s) => s.trim()),
+    // 🏥 programs this doctor is shown in (validator fills "all" by default)
+    ...(Array.isArray(doctorData.programs) && doctorData.programs.length ? { programs: doctorData.programs } : {}),
     shortBio: doctorData.shortBio.trim(),
     photo: doctorData.photo || null,
     // 📄 Optional at admin-onboarding time — the doctor is required to
@@ -263,6 +265,7 @@ const updateDoctor = async (doctorId, updates) => {
     "licenceDocumentMimeType",
     "isFeatured",
     "featuredUntil",
+    "programs",
   ];
 
   // 🖼️📄 File-path fields allow explicit null (removal) — everything else

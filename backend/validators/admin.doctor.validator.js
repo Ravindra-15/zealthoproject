@@ -5,7 +5,24 @@
  * Each validator runs BEFORE the controller and returns 400 on failure.
  */
 
-const { DOCTOR_LIMITS } = require("../utils/doctorConstants");
+const { DOCTOR_LIMITS, DOCTOR_PROGRAMS } = require("../utils/doctorConstants");
+
+// 🏥 "programs" may arrive as an array, a JSON string (multipart form) or
+// "a,b". Returns the clean list, or null when it's invalid / empty.
+const parsePrograms = (raw) => {
+  let list = raw;
+  if (typeof raw === "string") {
+    try {
+      list = JSON.parse(raw);
+    } catch {
+      list = raw.split(",");
+    }
+  }
+  if (!Array.isArray(list)) return null;
+  const clean = [...new Set(list.map((p) => String(p || "").trim().toLowerCase()).filter(Boolean))];
+  if (!clean.length || clean.some((p) => !DOCTOR_PROGRAMS.includes(p))) return null;
+  return DOCTOR_PROGRAMS.filter((p) => clean.includes(p)); // fixed order
+};
 const mongoose = require("mongoose");
 const fs = require("fs");
 const { isValidTimezone } = require("../utils/timezone");
@@ -151,6 +168,15 @@ const validateCreateDoctor = (req, res, next) => {
   // 🛡️ Replace original with sanitized array
   req.body.specializations = parsedSpecs.map((s) => s.trim());
 
+  // 🏥 programs — optional (older admin screens don't send it → every program)
+  if (req.body.programs !== undefined) {
+    const programs = parsePrograms(req.body.programs);
+    if (!programs) return rejectCreate(req, res, "Choose at least one program for this doctor");
+    req.body.programs = programs;
+  } else {
+    req.body.programs = [...DOCTOR_PROGRAMS];
+  }
+
   // ============================================
   // 📝 shortBio
   // ============================================
@@ -256,6 +282,15 @@ const validateCreateDoctor = (req, res, next) => {
 
 const validateUpdateDoctor = (req, res, next) => {
   const { fullName, domain, specializations, shortBio } = req.body;
+
+  // 🏥 programs — optional on update, but never empty when sent
+  if (req.body.programs !== undefined) {
+    const programs = parsePrograms(req.body.programs);
+    if (!programs) {
+      return res.status(400).json({ success: false, message: "Choose at least one program for this doctor" });
+    }
+    req.body.programs = programs;
+  }
 
   // For updates, all fields are optional but if provided must be valid
 

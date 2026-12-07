@@ -248,6 +248,7 @@ const EditDoctor = () => {
           fullName: doctor.fullName,
           domain: doctor.domain,
           specializations: doctor.specializations,
+          programs: doctor.programs,
           shortBio: doctor.shortBio,
         }}
         existingPhotoUrl={buildPhotoUrl(doctor.photo, doctor.updatedAt)}

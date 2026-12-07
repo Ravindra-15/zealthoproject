@@ -42,6 +42,7 @@ import {
   BadgeDollarSign,
   HeartPulse,
   Scale,
+  Table2,
 } from "lucide-react";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
 import { useSelectedProgram } from "../../../context/SelectedProgramContext";
@@ -199,6 +200,10 @@ const AdminSidebar = ({ onNavigate }) => {
                       to: "/admin/subscriptions",
                     },
                   ]
+                : []),
+              // 📊 plan comparison table under Yoga T20 pricing — Yoga T20 only
+              ...(isYogaT20
+                ? [{ icon: Table2, label: "Comparison Table", to: "/admin/comparison-table" }]
                 : []),
               {
                 icon: BadgeDollarSign,

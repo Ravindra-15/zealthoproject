@@ -5,6 +5,7 @@
  */
 
 import axios from "axios";
+import { PROGRAM_ID } from "../utils/programConfig"; // 🏥 only doctors shown in this program
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -35,7 +36,7 @@ export const listPublicDoctors = async ({
   specialty = "",
 } = {}) => {
   const response = await publicApi.get("/customer/doctors", {
-    params: { page, limit, search, specialty },
+    params: { page, limit, search, specialty, program: PROGRAM_ID },
   });
   return response.data.data;
 };
@@ -44,7 +45,7 @@ export const listPublicDoctors = async ({
 // 👁️ GET PUBLIC DOCTOR BY ID
 // ============================================
 export const getPublicDoctor = async (doctorId) => {
-  const response = await publicApi.get(`/customer/doctors/${doctorId}`);
+  const response = await publicApi.get(`/customer/doctors/${doctorId}`, { params: { program: PROGRAM_ID } });
   return response.data.data.doctor;
 };
 

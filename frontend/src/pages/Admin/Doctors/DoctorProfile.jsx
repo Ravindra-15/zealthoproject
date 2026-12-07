@@ -46,6 +46,7 @@ import {
 import { fetchFeedbackCountForDoctor } from "../../../services/adminDoctorFeedbackService";
 import { formatUtcDateTime12h } from "../../../utils/time";
 import { useAdminAuth } from "../../../context/AdminAuthContext";
+import { DOCTOR_PROGRAMS, doctorProgramIds } from "../../../utils/doctorPrograms";
 
 // 🛡️ Sanitize HTML before rendering (XSS protection)
 const sanitizeBioHtml = (html) => {
@@ -431,6 +432,16 @@ const DoctorProfile = () => {
                 __html: sanitizeBioHtml(doctor.shortBio),
               }}
             />
+          </div>
+
+          {/* 🏥 Programs this doctor is shown in */}
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <span className="text-xs font-semibold text-gray-500">Shown in:</span>
+            {DOCTOR_PROGRAMS.filter((p) => doctorProgramIds(doctor).includes(p.id)).map((p) => (
+              <span key={p.id} className="inline-flex px-2.5 py-1 bg-emerald-50 text-emerald-700 text-xs font-medium rounded-md">
+                {p.label}
+              </span>
+            ))}
           </div>
 
           {/* Specializations */}

@@ -53,6 +53,8 @@ export const createDoctor = async (data) => {
   formData.append("domain", data.domain);
   formData.append("specializations", JSON.stringify(data.specializations));
   formData.append("shortBio", data.shortBio);
+  // 🏥 programs this doctor is shown in
+  if (Array.isArray(data.programs)) formData.append("programs", JSON.stringify(data.programs));
 
   if (data.photo instanceof File) {
     formData.append("photo", data.photo);
@@ -94,6 +96,7 @@ export const updateDoctor = async (doctorId, data, options = {}) => {
     formData.append("specializations", JSON.stringify(data.specializations));
   }
   if (data.shortBio !== undefined) formData.append("shortBio", data.shortBio);
+  if (Array.isArray(data.programs)) formData.append("programs", JSON.stringify(data.programs));
   // 🌟 Featuring fields
   if (data.isFeatured !== undefined) {
     formData.append("isFeatured", data.isFeatured ? "true" : "false");
