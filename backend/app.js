@@ -25,6 +25,7 @@ const customerAppointmentRoutes = require("./routes/customer.appointment.routes"
 const customerBodyProfileRoutes = require("./routes/customer.bodyProfile.routes");
 const bodyProfileConfigRoutes = require("./routes/bodyProfileConfig.routes");
 const legalContentRoutes = require("./routes/legalContent.routes");
+const comparisonTableRoutes = require("./routes/comparisonTable.routes");
 const customerProfileRoutes = require("./routes/customer.profile.routes");
 const customerNotificationRoutes = require("./routes/customer.notification.routes");
 const customerBillingRoutes = require("./routes/customer.billing.routes");
@@ -151,6 +152,7 @@ app.use("/api/customer/appointments", customerAppointmentRoutes.appointmentRoute
 app.use("/api/customer/body-profile", customerBodyProfileRoutes);
 app.use("/api/body-profile-config", bodyProfileConfigRoutes.publicRouter);
 app.use("/api/legal-content", legalContentRoutes.publicRouter);
+app.use("/api/comparison-table", comparisonTableRoutes.publicRouter);
 app.use("/api/customer/programs", customerProgramRoutes);
 
 app.use("/api/customer/profile", customerProfileRoutes);
@@ -203,6 +205,7 @@ app.use("/api/admin/clinical-videos", adminClinicalVideoRoutes);
 app.use("/api/admin/habit-configs", adminHabitConfigRoutes);
 app.use("/api/admin/body-profile-config", bodyProfileConfigRoutes.adminRouter);
 app.use("/api/admin/legal-content", legalContentRoutes.adminRouter);
+app.use("/api/admin/comparison-table", comparisonTableRoutes.adminRouter);
 app.use("/api/admin/habit-reports", adminHabitReportRoutes);
 app.use("/api/admin/referrals", adminReferralRoutes);
 app.use("/api/admin/portal-users", adminPortalUserRoutes);

@@ -16,7 +16,8 @@ const getDayAvailability = async (req, res) => {
   try {
     const data = await customerDoctorService.getDayAvailability(
       req.params.id,
-      req.query.date
+      req.query.date,
+      typeof req.query.program === "string" ? req.query.program.trim().toLowerCase() : ""
     );
 
     if (!data) {

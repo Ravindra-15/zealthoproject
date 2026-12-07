@@ -150,7 +150,7 @@ const userHasConflictingAppointment = async ({ userId, slotStart, slotEnd, exclu
  * paths, so there's exactly one place that decides "is this bookable".
  * @returns {Promise<{error}|{user, doctor, doctorTimezone, slotStart, slotEnd, dayOfWeek}>}
  */
-const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezone = null }) => {
+const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezone = null, platform = "" }) => {
   // ============================================
   // STEP 1 — Validate user + doctor
   // ============================================
@@ -164,7 +164,7 @@ const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezo
       isActive: true,
       isProfileComplete: true,
     })
-      .select("fullName timezone")
+      .select("fullName timezone programs")
       .lean(),
   ]);
 
@@ -173,6 +173,10 @@ const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezo
   }
   if (!doctor) {
     return { error: { status: 404, message: "Doctor not available" } };
+  }
+  // 🏥 the admin may have taken this doctor off this program
+  if (!require("./customer.doctor.service").isInProgram(doctor, platform)) {
+    return { error: { status: 404, message: "This doctor isn't available in this program any more. Please choose another doctor." } };
   }
 
   const doctorTimezone = doctor.timezone || DEFAULT_TIMEZONE;
@@ -259,7 +263,7 @@ const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezo
 };
 
 const createBooking = async ({ userId, doctorId, scheduledAt, notes = "", platform = "zealtho", viewerTimezone = null, reportIds = [], caseId = null, caseTitle = "" }) => {
-  const validated = await validateBookingSlot({ userId, doctorId, scheduledAt, viewerTimezone });
+  const validated = await validateBookingSlot({ userId, doctorId, scheduledAt, viewerTimezone, platform });
   if (validated.error) return validated;
   const { user, doctor, doctorTimezone, slotStart, slotEnd, dayOfWeek } = validated;
 
@@ -494,7 +498,7 @@ const createAppointmentPaypalOrder = async ({
   caseId = null,
   caseTitle = "",
 }) => {
-  const validated = await validateBookingSlot({ userId, doctorId, scheduledAt, viewerTimezone });
+  const validated = await validateBookingSlot({ userId, doctorId, scheduledAt, viewerTimezone, platform });
   if (validated.error) return validated;
   const { user, doctor, slotStart } = validated;
 
@@ -611,7 +615,7 @@ const finalizeAppointmentTx = async (tx) => {
   const { doctorId, scheduledAt, notes = "", viewerTimezone = null } = tx.context || {};
   const userId = tx.customer;
 
-  const validated = await validateBookingSlot({ userId, doctorId, scheduledAt, viewerTimezone });
+  const validated = await validateBookingSlot({ userId, doctorId, scheduledAt, viewerTimezone, platform: tx.platform });
   if (validated.error) {
     return refundTransaction(tx, friendlyBookingReason(validated.error));
   }

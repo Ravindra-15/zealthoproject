@@ -28,6 +28,7 @@ import ChipsInput from "./ChipsInput";
 import CountryCodeSelect from "../../../../components/common/CountryCodeSelect";
 import { COUNTRIES, DEFAULT_COUNTRY } from "../../../../data/countries";
 import { fetchDoctorOptions } from "../../../../services/doctorService";
+import { DOCTOR_PROGRAMS, ALL_PROGRAM_IDS } from "../../../../utils/doctorPrograms";
 
 // 📏 Field constraints (mirror backend limits)
 const LIMITS = {
@@ -99,6 +100,11 @@ const DoctorForm = ({
     fullName: initialValues.fullName || "",
     domain: initialValues.domain ? [initialValues.domain] : [], // Domain stored as single-item array for ChipsInput reuse
     specializations: initialValues.specializations || [],
+    // a doctor added before programs existed shows everywhere → all ticked
+    programs:
+      Array.isArray(initialValues.programs) && initialValues.programs.length
+        ? ALL_PROGRAM_IDS.filter((p) => initialValues.programs.includes(p))
+        : [...ALL_PROGRAM_IDS],
     shortBio: initialValues.shortBio || "",
     photo: null, // File object (only set when user picks new file)
     photoRemoved: false,
@@ -251,6 +257,11 @@ const DoctorForm = ({
       return false;
     }
 
+    if (!form.programs.length) {
+      toast.error("Choose at least one program for this doctor");
+      return false;
+    }
+
     const visibleChars = countVisibleChars(form.shortBio);
 
     if (visibleChars === 0) {
@@ -329,6 +340,7 @@ const DoctorForm = ({
       fullName: form.fullName.trim(),
       domain: form.domain[0],
       specializations: form.specializations,
+      programs: ALL_PROGRAM_IDS.filter((p) => form.programs.includes(p)),
       shortBio: sanitizeHtml(form.shortBio), // 🛡️ Strip dangerous HTML
       photo: form.photo,
       photoRemoved: form.photoRemoved,
@@ -506,6 +518,52 @@ const DoctorForm = ({
               helperText="Add multiple specializations or type your own"
             />
           </div>
+
+          {/* 🏥 Programs this doctor appears in */}
+          <fieldset>
+            <legend className="block text-sm font-medium text-gray-700 mb-1">
+              Show this doctor in <span className="text-red-500">*</span>
+            </legend>
+            <p className="text-xs text-gray-500 mb-3">
+              Patients of the ticked programs can see and book this doctor. Pick one or more.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {DOCTOR_PROGRAMS.map((p) => {
+                const on = form.programs.includes(p.id);
+                return (
+                  <label
+                    key={p.id}
+                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-sm font-medium cursor-pointer select-none transition-colors ${
+                      on ? "bg-indigo-50 border-indigo-300 text-indigo-700" : "bg-white border-gray-200 text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={on}
+                      onChange={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          programs: on ? prev.programs.filter((x) => x !== p.id) : [...prev.programs, p.id],
+                        }))
+                      }
+                      className="h-4 w-4 accent-indigo-600"
+                    />
+                    {p.label}
+                  </label>
+                );
+              })}
+            </div>
+            <div className="mt-2 flex items-center gap-3 text-xs">
+              <button
+                type="button"
+                onClick={() => setForm((prev) => ({ ...prev, programs: [...ALL_PROGRAM_IDS] }))}
+                className="font-semibold text-indigo-600 hover:underline"
+              >
+                Select all
+              </button>
+              {!form.programs.length && <span className="text-red-600">Choose at least one program.</span>}
+            </div>
+          </fieldset>
 
           {/* 📝 Short Bio */}
           {/* 📝 Short Bio — Rich Text Editor */}

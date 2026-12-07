@@ -62,3 +62,6 @@ module.exports = {
   DOCTOR_SPECIALIZATIONS,
   DOCTOR_LIMITS,
 };
+// 🏥 Programs a doctor can be shown in (chosen by the admin at onboarding).
+// A doctor with no list saved (onboarded before this existed) shows in all.
+module.exports.DOCTOR_PROGRAMS = ["zealtho", "yogat20", "diabmukt", "mommyfit", "slimfitter"];

@@ -44,6 +44,13 @@ const doctorSchema = new mongoose.Schema(
       maxlength: [DOCTOR_LIMITS.DOMAIN_MAX, "Domain too long"],
     },
 
+    // 🏥 Programs this doctor is shown in (Zealtho, Yoga T20, …), set by the
+    // admin. Missing / empty = every program (doctors added before this).
+    programs: {
+      type: [{ type: String, enum: ["zealtho", "yogat20", "diabmukt", "mommyfit", "slimfitter"] }],
+      default: undefined,
+    },
+
     specializations: {
       type: [String],
       required: [true, "At least one specialization is required"],
@@ -299,6 +306,7 @@ const doctorSchema = new mongoose.Schema(
 // ============================================
 // Compound index for common admin queries (filter active + sort by created date)
 doctorSchema.index({ isActive: 1, createdAt: -1 });
+doctorSchema.index({ programs: 1 });
 
 // Text index for search functionality (across name, domain, specializations)
 doctorSchema.index({

@@ -11,8 +11,9 @@ const customerDoctorService = require("../services/customer.doctor.service");
 // ============================================
 const listDoctors = async (req, res) => {
   try {
-    const { page, limit, search, specialty } = req.query;
+    const { page, limit, search, specialty, program } = req.query;
     const result = await customerDoctorService.listPublicDoctors({
+      program: typeof program === "string" ? program.trim().toLowerCase() : "",
       page,
       limit,
       search,
@@ -38,7 +39,8 @@ const listDoctors = async (req, res) => {
 const getDoctor = async (req, res) => {
   try {
     const doctor = await customerDoctorService.getPublicDoctorById(
-      req.params.id
+      req.params.id,
+      typeof req.query.program === "string" ? req.query.program.trim().toLowerCase() : ""
     );
 
     if (!doctor) {

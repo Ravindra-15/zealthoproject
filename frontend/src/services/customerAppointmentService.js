@@ -6,6 +6,7 @@
 
 import axios from "axios";
 import { getViewerTimezone } from "../utils/time";
+import { PROGRAM_ID } from "../utils/programConfig";
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || "http://localhost:5000/api";
 
@@ -41,7 +42,7 @@ authApi.interceptors.request.use((config) => {
 export const fetchDayAvailability = async (doctorId, date) => {
   const response = await publicApi.get(
     `/customer/doctors/${doctorId}/availability`,
-    { params: { date } }
+    { params: { date, program: PROGRAM_ID } }
   );
   return response.data.data;
 };
