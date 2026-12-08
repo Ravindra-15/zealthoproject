@@ -178,6 +178,15 @@ const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezo
   if (!require("./customer.doctor.service").isInProgram(doctor, platform)) {
     return { error: { status: 404, message: "This doctor isn't available in this program any more. Please choose another doctor." } };
   }
+  // 🧘 Yoga T20: paid plan only; from 1 month after it starts to its end date
+  if (platform === "yogat20") {
+    const slot = new Date(scheduledAt);
+    if (!Number.isNaN(slot.getTime())) {
+      const { checkYogaSlot } = require("./yogaBookingWindow.service");
+      const blocked = await checkYogaSlot(userId, slot, new Date(slot.getTime() + SLOT_DURATION_MINUTES * 60 * 1000));
+      if (blocked) return { error: blocked };
+    }
+  }
 
   const doctorTimezone = doctor.timezone || DEFAULT_TIMEZONE;
 
@@ -293,13 +302,12 @@ const createBooking = async ({ userId, doctorId, scheduledAt, notes = "", platfo
   // Pick the earliest-expiring available card whose window covers now.
   const nowForCard = new Date();
   let consumedCard = null;
-  const validCard = await FreeConsultCard.findOne({
-    user: userId,
-    programId: platform,
-    status: "available",
-    validFrom: { $lte: nowForCard },
-    validUntil: { $gt: nowForCard },
-  }).sort({ validUntil: 1 });
+  // 🧘 Yoga T20: the card must be valid for the APPOINTMENT date
+  const cardQuery =
+    platform === "yogat20"
+      ? require("./yogaBookingWindow.service").cardForSlotQuery(userId, slotStart, nowForCard)
+      : { user: userId, programId: platform, status: "available", validFrom: { $lte: nowForCard }, validUntil: { $gt: nowForCard } };
+  const validCard = await FreeConsultCard.findOne(cardQuery).sort({ validUntil: 1, cardIndex: 1 });
 
   if (validCard) {
     // 🎁 Plan free consultation card for THIS program
@@ -517,13 +525,11 @@ const createAppointmentPaypalOrder = async ({
   // only place that actually consumes a card/credit (avoids double-spend).
   const nowForCard = new Date();
   const [hasCard, freshUser] = await Promise.all([
-    FreeConsultCard.exists({
-      user: userId,
-      programId: platform,
-      status: "available",
-      validFrom: { $lte: nowForCard },
-      validUntil: { $gt: nowForCard },
-    }),
+    FreeConsultCard.exists(
+      platform === "yogat20"
+        ? require("./yogaBookingWindow.service").cardForSlotQuery(userId, slotStart, nowForCard)
+        : { user: userId, programId: platform, status: "available", validFrom: { $lte: nowForCard }, validUntil: { $gt: nowForCard } }
+    ),
     User.findById(userId).select("freeAppointmentCredits"),
   ]);
   if (hasCard || freshUser?.freeAppointmentCredits > 0) {
@@ -994,6 +1000,13 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
   const slotStart = new Date(scheduledAt);
   if (isNaN(slotStart.getTime())) {
     return { error: { status: 400, message: "Invalid scheduledAt" } };
+  }
+
+  // 🧘 Yoga T20: the new time must also be inside the plan's booking window
+  if (appointment.platform === "yogat20") {
+    const { checkYogaSlot } = require("./yogaBookingWindow.service");
+    const blocked = await checkYogaSlot(userId, slotStart, new Date(slotStart.getTime() + SLOT_DURATION_MINUTES * 60 * 1000));
+    if (blocked) return { error: blocked };
   }
 
   const validSlots = generateSlotStartTimes();

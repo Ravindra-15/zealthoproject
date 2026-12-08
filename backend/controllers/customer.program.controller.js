@@ -45,6 +45,24 @@ const generateFreeConsultCards = async ({
 
     if (count <= 0) return;
 
+    // 🧘 Yoga T20: usable from 1 month after the start; card N expires
+    // 3N months + 10 days after the start; the last never outlives the plan
+    if (programId === "yogat20" && pricingType !== "weekly") {
+      const { yogaCardWindows } = require("../services/yogaBookingWindow.service");
+      const yogaCards = yogaCardWindows({ startDate, endDate, count }).map((w) => ({
+        user: userId,
+        programId,
+        subscription: subscriptionId,
+        cardIndex: w.cardIndex,
+        validFrom: w.validFrom,
+        validUntil: w.validUntil,
+        status: "available",
+        appointment: null,
+      }));
+      if (yogaCards.length) await FreeConsultCard.insertMany(yogaCards);
+      return;
+    }
+
     const planEnd = new Date(endDate).getTime();
     const cards = [];
 

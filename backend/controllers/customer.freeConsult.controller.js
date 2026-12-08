@@ -65,4 +65,21 @@ const getMyFreeConsultCards = async (req, res) => {
   }
 };
 
-module.exports = { getMyFreeConsultCards };
+// ============================================
+// 🧘 YOGA T20 BOOKING WINDOW
+// GET /api/customer/free-consults/booking-window
+// → { hasPlan, opensAt, closesAt, freeConsults: { total, remaining, next, cards } }
+// ============================================
+const getYogaBookingWindow = async (req, res) => {
+  try {
+    const userId = req.user?._id || req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const { bookingWindow } = require("../services/yogaBookingWindow.service");
+    return res.status(200).json({ success: true, data: await bookingWindow(userId) });
+  } catch (err) {
+    console.error("[YOGA BOOKING WINDOW ERROR]:", err);
+    return res.status(500).json({ success: false, message: "Failed to load your booking details" });
+  }
+};
+
+module.exports = { getMyFreeConsultCards, getYogaBookingWindow };

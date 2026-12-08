@@ -7,6 +7,7 @@ const rateLimit = require("express-rate-limit");
 
 const {
   getMyFreeConsultCards,
+  getYogaBookingWindow,
 } = require("../controllers/customer.freeConsult.controller");
 const { protect } = require("../middleware/auth.middleware");
 
@@ -22,5 +23,6 @@ const freeConsultLimiter = rateLimit({
 
 // 🎁 GET my free-consult cards for a program
 router.get("/", protect, freeConsultLimiter, getMyFreeConsultCards);
+router.get("/booking-window", protect, freeConsultLimiter, getYogaBookingWindow);
 
 module.exports = router;
