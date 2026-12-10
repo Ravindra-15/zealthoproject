@@ -643,7 +643,7 @@ const LegalContentEditor = () => {
         <div className="flex gap-2">
           <select
             aria-label="Copy pages and disclaimers from another program"
-            className={`${inputCls} flex-1 sm:w-48`}
+            className={`${inputCls} flex-1 min-w-0 sm:w-48`}
             value={copyFrom}
             onChange={(e) => setCopyFrom(e.target.value)}
           >
@@ -678,7 +678,7 @@ const LegalContentEditor = () => {
       <div className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5 space-y-5">
         {/* tabs + tab tools */}
         <div className="flex flex-col md:flex-row md:items-center gap-3">
-          <div role="tablist" aria-label="Legal content" className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-0.5 self-start overflow-x-auto max-w-full">
+          <div role="tablist" aria-label="Legal content" className="flex flex-wrap sm:inline-flex sm:flex-nowrap rounded-lg border border-gray-200 bg-gray-50 p-0.5 self-stretch sm:self-start sm:overflow-x-auto max-w-full">
             {TABS.map((t) => (
               <button
                 key={t.id}
@@ -689,7 +689,7 @@ const LegalContentEditor = () => {
                   setTab(t.id);
                   setPreview(false);
                 }}
-                className={`px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap transition-colors ${
+                className={`flex-1 sm:flex-none px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap transition-colors ${
                   tab === t.id ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-800"
                 }`}
               >

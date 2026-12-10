@@ -135,8 +135,8 @@ export const ChangeBadge = ({ value, suffix = "vs previous period" }) => {
 
 export const MiniStat = ({ label, value, sub, accent = "text-gray-900" }) => (
   <div className="rounded-xl border border-gray-100 bg-gray-50/60 px-3.5 py-3 min-w-0">
-    <p className="text-[11px] font-medium text-gray-500 truncate">{label}</p>
+    <p className="text-[11px] font-medium text-gray-500 leading-snug sm:truncate">{label}</p>
     <p className={`text-lg sm:text-xl font-bold leading-tight mt-0.5 truncate ${accent}`}>{value}</p>
-    {sub && <div className="mt-1 min-w-0 truncate">{sub}</div>}
+    {sub && <div className="mt-1 min-w-0 sm:truncate">{sub}</div>}
   </div>
 );

@@ -109,7 +109,7 @@ const PointRow = ({ p, first, last, onEdit, onToggle, onUp, onDown, onDelete }) 
             (p.zones || []).map((z, i) => (
               <span key={i} className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ backgroundColor: z.color }} title={z.label} />
             ))}
-          <p className="text-xs text-gray-500 truncate">{pointSummary(p)}</p>
+          <p className="text-xs text-gray-500 min-w-0 sm:truncate">{pointSummary(p)}</p>
         </div>
       </div>
       <IconBtn label={p.hidden ? "Show to patients" : "Hide from patients"} onClick={onToggle}>
@@ -396,7 +396,7 @@ const BodyProfileConfigurator = () => {
         </div>
         <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
           <div className="flex gap-2">
-            <select aria-label="Copy the list from another program" className={`${inputCls} flex-1 sm:w-48`} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+            <select aria-label="Copy the list from another program" className={`${inputCls} flex-1 min-w-0 sm:w-48`} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
               <option value="">Copy from program…</option>
               {AVAILABLE_PROGRAMS.filter((p) => p.id !== selectedProgramId).map((p) => (
                 <option key={p.id} value={p.id}>{p.label}</option>
