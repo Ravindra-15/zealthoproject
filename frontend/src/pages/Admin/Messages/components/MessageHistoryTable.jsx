@@ -121,7 +121,7 @@ const MessageHistoryTable = ({ messages = [], loading = false }) => {
         {messages.map((m) => (
           <div key={m._id} className="px-5 py-4">
             <div className="flex items-start justify-between gap-2 mb-1.5">
-              <p className="text-sm font-semibold text-gray-900 truncate">{m.title}</p>
+              <p className="text-sm font-semibold text-gray-900 break-words min-w-0">{m.title}</p>
               <StatusBadge status={m.status} />
             </div>
             <p className="text-xs text-gray-500 mb-1">{audienceLabel(m)} · <Reach m={m} inline /></p>

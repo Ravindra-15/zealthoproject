@@ -392,7 +392,7 @@ const Enquiries = () => {
       </div>
 
       {/* TABS */}
-      <div className="bg-white rounded-2xl border border-gray-100 shadow-[0_1px_3px_rgba(16,24,40,0.04)] p-1.5 flex gap-1 overflow-x-auto">
+      <div className="bg-white rounded-2xl border border-gray-100 shadow-[0_1px_3px_rgba(16,24,40,0.04)] p-1.5 flex flex-wrap sm:flex-nowrap gap-1 sm:overflow-x-auto">
         {TABS.map((t) => {
           const active = view === t.id;
           const n = t.countKey ? counts[t.countKey] : null;
@@ -401,7 +401,7 @@ const Enquiries = () => {
               key={t.id}
               type="button"
               onClick={() => setView(t.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
+              className={`inline-flex flex-1 sm:flex-none items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-sm font-semibold whitespace-nowrap transition-colors ${
                 active ? "bg-indigo-600 text-white shadow-sm" : "text-gray-600 hover:bg-gray-50"
               }`}
             >

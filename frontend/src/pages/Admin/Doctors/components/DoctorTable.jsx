@@ -283,7 +283,7 @@ const DoctorTable = ({ doctors = [], loading = false, feedbackCounts = {} }) => 
               <div className="flex-1 min-w-0">
                 {/* Top row: name + status */}
                 <div className="flex items-start justify-between gap-2 mb-1">
-                  <p className="text-sm font-semibold text-gray-900 truncate">
+                  <p className="text-sm font-semibold text-gray-900 break-words min-w-0">
                     {doctor.fullName}
                   </p>
                   <div className="flex flex-col items-end gap-1 flex-shrink-0">

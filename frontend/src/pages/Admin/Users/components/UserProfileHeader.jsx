@@ -105,15 +105,15 @@ const UserProfileHeader = ({ user, bodyProfile, onUserUpdated }) => {
 
         {/* 📛 Name + masked contact */}
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-gray-900 truncate">
+          <div className="flex flex-wrap items-center gap-x-2">
+            <h2 className="text-xl font-bold text-gray-900 break-words min-w-0 sm:truncate">
               {user.nickName || user.fullName || "Unnamed"}
             </h2>
             <span className="text-xs text-gray-400 font-medium">
               {buildUserDisplayId(user._id)}
             </span>
           </div>
-          <p className="text-xs text-gray-500 mt-1 truncate">
+          <p className="text-xs text-gray-500 mt-1 break-all sm:break-normal sm:truncate">
             {maskEmail(user.email)} • {maskPhone(user.phone)}
           </p>
         </div>
