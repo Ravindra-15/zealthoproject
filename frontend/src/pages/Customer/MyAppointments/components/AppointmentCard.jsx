@@ -157,8 +157,24 @@ const [cancelling, setCancelling] = useState(false);
 
   const canCancel = isUpcoming && !hasStarted && ["pending", "confirmed"].includes(status);
   const canRateConsultation = status === "completed" && appointment?.feedbackStatus !== "submitted";
+  // ⏰ The link now goes out right at booking, so "Mark Complete" opens only
+  // 5 min after the start (same rule as the backend). The timer shows it
+  // even if the page was left open; > ~24 days away it waits for a reload.
+  const completeOpensMs = new Date(appointment.scheduledAt).getTime() + 5 * 60 * 1000;
+  const [completeOpenFor, setCompleteOpenFor] = useState(() =>
+    Date.now() >= completeOpensMs ? completeOpensMs : null
+  );
+  useEffect(() => {
+    const msLeft = completeOpensMs - Date.now();
+    if (msLeft > 2147483647) return;
+    const timer = setTimeout(() => setCompleteOpenFor(completeOpensMs), Math.max(msLeft, 0));
+    return () => clearTimeout(timer);
+  }, [completeOpensMs]);
+
   const canMarkComplete =
-    ["pending", "confirmed"].includes(status) && !!meetingLinkSentAt;
+    ["pending", "confirmed"].includes(status) &&
+    !!meetingLinkSentAt &&
+    completeOpenFor === completeOpensMs;
 
   // problem editable only while upcoming
   const canEditProblem = ["pending", "confirmed"].includes(status);

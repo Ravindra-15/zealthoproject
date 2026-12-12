@@ -26,6 +26,7 @@ const notificationSchema = new mongoose.Schema(
         "appointment_cancelled",
         "appointment_rescheduled",
         "appointment_reminder",
+        "meeting_link", // meeting link sent to patient + doctor (meetingLink.service)
         "payment_success",
         "payment_failed",
         "payment_refunded",

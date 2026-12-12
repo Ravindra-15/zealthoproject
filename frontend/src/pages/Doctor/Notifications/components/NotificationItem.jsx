@@ -2,7 +2,7 @@
 // Single notification row — icon-coded by type, shows time-ago, dimmed when read
 // Used inside Notifications page list
 
-import { CheckCircle2, CreditCard, AlertCircle, Bell, Calendar, Sparkles } from "lucide-react";
+import { CheckCircle2, CreditCard, AlertCircle, Bell, Calendar, Sparkles, Video } from "lucide-react";
 import { formatUtcDate } from "../../../../utils/time";
 
 const typeMeta = {
@@ -35,6 +35,11 @@ const typeMeta = {
     icon: Sparkles,
     bg: "bg-purple-50",
     color: "text-purple-500",
+  },
+  meeting_link: {
+    icon: Video,
+    bg: "bg-indigo-50",
+    color: "text-indigo-500",
   },
   general: {
     icon: Bell,

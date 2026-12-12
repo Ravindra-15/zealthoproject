@@ -236,7 +236,7 @@ const appointmentSchema = new mongoose.Schema(
     // Who marked it complete (user/doctor)
     completedBy: {
       type: String,
-      enum: ["user", "doctor"],
+      enum: ["user", "doctor", "auto"], // auto = time ended, nobody clicked (appointmentAutoComplete.service)
       default: null,
     },
 
@@ -288,6 +288,26 @@ const appointmentSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+
+    // 📤 Who sent the link: "auto" (system, right after booking/reschedule)
+    // or "doctor" (Send button in the doctor panel)
+    meetingLinkSentBy: {
+      type: String,
+      enum: ["auto", "doctor"],
+      default: null,
+    },
+
+    // 🔑 Google ids of the room, kept so it can be closed later (cancel /
+    // complete / no-show / link replaced). Internal only — select:false keeps
+    // them out of every customer/doctor API response.
+    meetingSpaceName: { type: String, default: null, select: false },
+    meetingEventId: { type: String, default: null, select: false },
+
+    // 🤖 Auto-link bookkeeping (meetingLink.service): tries so far, last
+    // error, and a short lock so booking + cron never create two rooms.
+    meetingAutoAttempts: { type: Number, default: 0, select: false },
+    meetingAutoError: { type: String, default: "", maxlength: 300, select: false },
+    meetingAutoLockAt: { type: Date, default: null, select: false },
     // 💊 Prescription written by doctor (editable anytime, before/after consult)
     prescription: {
       type: String,

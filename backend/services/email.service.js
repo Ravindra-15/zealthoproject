@@ -56,6 +56,24 @@ const formatAppointmentTime = (date, timeZone = DEFAULT_TIMEZONE) => {
   return formatInZone(date, timeZone, "dateTime12");
 };
 
+// 🔗 Only a plain http(s) URL may go into an email link
+const safeMeetingLink = (url) => {
+  const v = typeof url === "string" ? url.trim() : "";
+  return /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : "";
+};
+
+// 🎥 "Join Video Call" button + the raw link (for mail apps that block buttons)
+const joinButtonHtml = (meetingLink) => {
+  const link = safeMeetingLink(meetingLink);
+  if (!link) return "";
+  const href = escapeHtml(link);
+  return `
+          <p style="margin: 20px 0 8px;">
+            <a href="${href}" style="display: inline-block; background: #4f46e5; color: #ffffff; text-decoration: none; padding: 10px 22px; border-radius: 8px; font-weight: bold; font-size: 14px;">Join Video Call</a>
+          </p>
+          <p style="margin: 0 0 16px; font-size: 12px; color: #6b7280; word-break: break-all;">Or open this link: <a href="${href}" style="color: #4f46e5;">${href}</a></p>`;
+};
+
 // ============================================
 // 📧 24-HOUR APPOINTMENT REMINDER
 // ============================================
@@ -66,6 +84,8 @@ const sendAppointmentReminder24h = async ({
   scheduledAt,
   isDoctor = false,
   timezone = DEFAULT_TIMEZONE,
+  meetingLink = "",
+  durationMinutes = 20,
 }) => {
   const formattedTime = formatAppointmentTime(scheduledAt, timezone);
   const otherPartyLabel = isDoctor ? "patient" : "doctor";
@@ -78,12 +98,12 @@ const sendAppointmentReminder24h = async ({
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #f97316;">Appointment Reminder</h2>
-          <p>Hi ${recipientName},</p>
-          <p>This is a friendly reminder that you have a consultation scheduled with your ${otherPartyLabel} <strong>${otherPartyName}</strong> tomorrow.</p>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>This is a friendly reminder that you have a consultation scheduled with your ${otherPartyLabel} <strong>${escapeHtml(otherPartyName)}</strong> tomorrow.</p>
           <div style="background: #fff7ed; border-left: 4px solid #f97316; padding: 12px 16px; margin: 20px 0;">
             <p style="margin: 0; font-size: 14px;"><strong>📅 ${formattedTime}</strong></p>
-          </div>
-          <p>Please be on time and ensure your internet connection is stable. The consultation duration is <strong>20 minutes</strong>.</p>
+          </div>${joinButtonHtml(meetingLink)}
+          <p>Please be on time and ensure your internet connection is stable. The consultation duration is <strong>${Number(durationMinutes) || 20} minutes</strong>.</p>
           <p style="color: #6b7280; font-size: 12px; margin-top: 30px;">— The Zealtho Team</p>
         </div>
       `,
@@ -103,6 +123,8 @@ const sendAppointmentReminder1h = async ({
   scheduledAt,
   isDoctor = false,
   timezone = DEFAULT_TIMEZONE,
+  meetingLink = "",
+  durationMinutes = 20,
 }) => {
   const formattedTime = formatAppointmentTime(scheduledAt, timezone);
   const otherPartyLabel = isDoctor ? "patient" : "doctor";
@@ -115,12 +137,12 @@ const sendAppointmentReminder1h = async ({
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #dc2626;">Your appointment is in 1 hour</h2>
-          <p>Hi ${recipientName},</p>
-          <p>Your consultation with your ${otherPartyLabel} <strong>${otherPartyName}</strong> is starting soon.</p>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>Your consultation with your ${otherPartyLabel} <strong>${escapeHtml(otherPartyName)}</strong> is starting soon.</p>
           <div style="background: #fef2f2; border-left: 4px solid #dc2626; padding: 12px 16px; margin: 20px 0;">
             <p style="margin: 0; font-size: 14px;"><strong>📅 ${formattedTime}</strong></p>
-          </div>
-          <p>Please ensure you're ready to join the meeting on time. The consultation will last <strong>20 minutes</strong>.</p>
+          </div>${joinButtonHtml(meetingLink)}
+          <p>Please ensure you're ready to join the meeting on time. The consultation will last <strong>${Number(durationMinutes) || 20} minutes</strong>.</p>
           <p style="color: #6b7280; font-size: 12px; margin-top: 30px;">— The Zealtho Team</p>
         </div>
       `,
@@ -144,6 +166,8 @@ const sendRescheduleNotification = async ({
   rescheduledByLabel, // "patient" | "doctor"
   isDoctor = false,
   timezone = DEFAULT_TIMEZONE,
+  meetingLink = "", // same room — the link doesn't change on reschedule
+  durationMinutes = 20,
 }) => {
   const oldFormatted = formatAppointmentTime(oldTime, timezone);
   const newFormatted = formatAppointmentTime(newTime, timezone);
@@ -157,22 +181,85 @@ const sendRescheduleNotification = async ({
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
           <h2 style="color: #f97316;">Appointment Rescheduled</h2>
-          <p>Hi ${recipientName},</p>
-          <p>Your consultation with your ${otherPartyLabel} <strong>${otherPartyName}</strong> has been rescheduled by the ${rescheduledByLabel}.</p>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>Your consultation with your ${otherPartyLabel} <strong>${escapeHtml(otherPartyName)}</strong> has been rescheduled by the ${escapeHtml(rescheduledByLabel)}.</p>
           <div style="background: #f9fafb; border-left: 4px solid #9ca3af; padding: 12px 16px; margin: 16px 0;">
             <p style="margin: 0; font-size: 13px; color: #6b7280; text-decoration: line-through;">Previous: ${oldFormatted}</p>
           </div>
           <div style="background: #fff7ed; border-left: 4px solid #f97316; padding: 12px 16px; margin: 16px 0;">
             <p style="margin: 0; font-size: 14px;"><strong>📅 New time: ${newFormatted}</strong></p>
           </div>
-          ${reason ? `<p style="font-size: 14px;"><strong>Reason:</strong> ${reason}</p>` : ""}
-          <p>Please update your calendar. The consultation duration is <strong>20 minutes</strong>.</p>
+          ${reason ? `<p style="font-size: 14px;"><strong>Reason:</strong> ${escapeHtml(reason)}</p>` : ""}${
+            safeMeetingLink(meetingLink)
+              ? `
+          <p style="font-size: 14px; margin-bottom: 0;">Your meeting link stays the same:</p>${joinButtonHtml(meetingLink)}`
+              : ""
+          }
+          <p>Please update your calendar. The consultation duration is <strong>${Number(durationMinutes) || 20} minutes</strong>.</p>
           <p style="color: #6b7280; font-size: 12px; margin-top: 30px;">— The Zealtho Team</p>
         </div>
       `,
     });
   } catch (error) {
     console.error("Reschedule Email Error:", error.message);
+  }
+};
+
+// ============================================
+// 🎥 MEETING LINK EMAIL (patient + doctor)
+// ============================================
+// Sent by meetingLink.service when a link is auto-created after booking,
+// re-sent after a reschedule, or sent/re-sent by the doctor.
+// Returns true/false — never throws.
+const MEETING_EMAIL_COPY = {
+  booked: { subject: "Your consultation meeting link", heading: "Your Meeting Link" },
+  rescheduled: { subject: "Meeting link for your rescheduled consultation", heading: "Updated Consultation Time" },
+  doctor: { subject: "Meeting link for your consultation", heading: "Your Meeting Link" },
+};
+
+const sendMeetingLinkEmail = async ({
+  to,
+  recipientName,
+  otherPartyName,
+  scheduledAt,
+  meetingLink,
+  isDoctor = false,
+  timezone = DEFAULT_TIMEZONE,
+  durationMinutes = 20,
+  trigger = "booked", // "booked" | "rescheduled" | "doctor"
+}) => {
+  if (!to || !safeMeetingLink(meetingLink)) return false;
+
+  const copy = MEETING_EMAIL_COPY[trigger] || MEETING_EMAIL_COPY.booked;
+  const formattedTime = formatAppointmentTime(scheduledAt, timezone);
+  const otherPartyLabel = isDoctor ? "patient" : "doctor";
+  const intro =
+    trigger === "rescheduled"
+      ? `Your consultation with your ${otherPartyLabel} <strong>${escapeHtml(otherPartyName)}</strong> has a new time. The meeting link is below.`
+      : `Here is the video call link for your consultation with your ${otherPartyLabel} <strong>${escapeHtml(otherPartyName)}</strong>.`;
+
+  try {
+    await transporter.sendMail({
+      from: `"Zealtho" <${process.env.EMAIL_USER}>`,
+      to,
+      subject: copy.subject,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #4f46e5;">${copy.heading}</h2>
+          <p>Hi ${escapeHtml(recipientName)},</p>
+          <p>${intro}</p>
+          <div style="background: #eef2ff; border-left: 4px solid #4f46e5; padding: 12px 16px; margin: 20px 0;">
+            <p style="margin: 0; font-size: 14px;"><strong>📅 ${formattedTime}</strong></p>
+          </div>${joinButtonHtml(meetingLink)}
+          <p>Please join on time. The consultation duration is <strong>${Number(durationMinutes) || 20} minutes</strong>. This link is only for you and your ${otherPartyLabel} — please don't share it.</p>
+          <p style="color: #6b7280; font-size: 12px; margin-top: 30px;">— The Zealtho Team</p>
+        </div>
+      `,
+    });
+    return true;
+  } catch (error) {
+    console.error("Meeting Link Email Error:", error.message);
+    return false;
   }
 };
 
@@ -653,6 +740,7 @@ module.exports.sendWelcomeEmail = sendWelcomeEmail;
 module.exports.sendAppointmentReminder24h = sendAppointmentReminder24h;
 module.exports.sendAppointmentReminder1h = sendAppointmentReminder1h;
 module.exports.sendRescheduleNotification = sendRescheduleNotification;
+module.exports.sendMeetingLinkEmail = sendMeetingLinkEmail;
 module.exports.sendPlanExpiryReminder = sendPlanExpiryReminder;
 module.exports.sendBirthdayWish = sendBirthdayWish;
 module.exports.sendAccountDeactivatedEmail = sendAccountDeactivatedEmail;

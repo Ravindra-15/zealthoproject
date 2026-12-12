@@ -4,7 +4,7 @@
  * Expanded: meeting link, problem note, body profile, complete/cancel actions.
  */
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import ReactQuill from "react-quill-new";
 import "react-quill-new/dist/quill.snow.css";
 import {
@@ -106,6 +106,7 @@ const AppointmentCard = ({ appointment, onUpdated }) => {
     scheduledAt,
     meetingLink,
     meetingLinkSentAt,
+    meetingLinkSentBy, // "auto" (sent right after booking) | "doctor"
     notes, // patient's described problem (set at booking)
     prescription, // doctor's prescription text
     prescriptionSentAt, // when prescription was sent to patient
@@ -124,9 +125,26 @@ const AppointmentCard = ({ appointment, onUpdated }) => {
   const [sending, setSending] = useState(false);
   const [generating, setGenerating] = useState(false);
 
+  // 🔄 The link can change outside this card (auto link after booking, a
+  // cancel clears it) — follow it, unless the doctor is mid-edit.
+  const [prevMeetingLink, setPrevMeetingLink] = useState(meetingLink || "");
+  if ((meetingLink || "") !== prevMeetingLink) {
+    setPrevMeetingLink(meetingLink || "");
+    if (linkInput.trim() === prevMeetingLink) setLinkInput(meetingLink || "");
+  }
+
   // Auto-generates a Google Meet link (saves it; doctor still clicks Send after)
   const handleGenerateLink = async () => {
     if (generating) return;
+    // the patient already has a link → make sure the doctor means to replace it
+    if (
+      meetingLinkSentAt &&
+      !window.confirm(
+        "The patient already has a meeting link. Generate a new one? The old link will stop working and you'll need to send the new one."
+      )
+    ) {
+      return;
+    }
     try {
       setGenerating(true);
       const updated = await generateMeetingLink(_id);
@@ -254,8 +272,24 @@ const AppointmentCard = ({ appointment, onUpdated }) => {
   const pill = statusPill(status);
 
   const canCancel = ["pending", "confirmed"].includes(status);
+  // ⏰ The link now goes out right at booking, so "Mark Complete" opens only
+  // 5 min after the start (same rule as the backend). The timer shows it
+  // even if the page was left open; > ~24 days away it waits for a reload.
+  const completeOpensMs = new Date(appointment.scheduledAt).getTime() + 5 * 60 * 1000;
+  const [completeOpenFor, setCompleteOpenFor] = useState(() =>
+    Date.now() >= completeOpensMs ? completeOpensMs : null
+  );
+  useEffect(() => {
+    const msLeft = completeOpensMs - Date.now();
+    if (msLeft > 2147483647) return;
+    const timer = setTimeout(() => setCompleteOpenFor(completeOpensMs), Math.max(msLeft, 0));
+    return () => clearTimeout(timer);
+  }, [completeOpensMs]);
+
   const canMarkComplete =
-    ["pending", "confirmed"].includes(status) && !!meetingLinkSentAt;
+    ["pending", "confirmed"].includes(status) &&
+    !!meetingLinkSentAt &&
+    completeOpenFor === completeOpensMs;
 
   // 🚫 No Show — patient didn't join; allowed 15 min after the start time
   const [noShowConfirm, setNoShowConfirm] = useState(false);
@@ -332,7 +366,7 @@ const AppointmentCard = ({ appointment, onUpdated }) => {
     try {
       setSending(true);
       const updated = await sendMeetingLink(_id);
-      toast.success("Meeting link sent to patient");
+      toast.success("Meeting link sent to patient (app, email & WhatsApp)");
       onUpdated?.(updated);
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to send link");
@@ -585,7 +619,7 @@ const AppointmentCard = ({ appointment, onUpdated }) => {
             <div className="mt-4">
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <p className="text-xs text-gray-500 font-medium">
-                  Add Meeting Link
+                  Meeting Link
                 </p>
                 {/* 🎥 auto-generate a Google Meet link */}
                 <button
@@ -658,6 +692,15 @@ const AppointmentCard = ({ appointment, onUpdated }) => {
                   </button>
                 )}
               </div>
+
+              {/* 📤 how the patient got it */}
+              {wasSent && meetingLink && linkUnchanged && (
+                <p className="mt-1.5 text-[11px] text-gray-500">
+                  {meetingLinkSentBy === "auto"
+                    ? "Created and sent automatically after booking — patient and you got it in the app, by email and WhatsApp."
+                    : "Sent to the patient in the app, by email and WhatsApp."}
+                </p>
+              )}
 
               {/* 🎬 JOIN BUTTON */}
               {wasSent && meetingLink && (
