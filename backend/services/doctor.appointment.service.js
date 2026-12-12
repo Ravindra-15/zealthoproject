@@ -10,6 +10,7 @@ const BodyProfile = require("../models/BodyProfile"); // patient 27-point profil
 const { PROGRAM_IDS } = require("../utils/bodyProfileDefaults");
 const FreeConsultCard = require("../models/FreeConsultCard");
 const googleMeetService = require("./googleMeet.service");
+const meetingLinkService = require("./meetingLink.service");
 const Doctor = require("../models/Doctor");
 const Consultation = require("../models/Consultation");
 const Notification = require("../models/Notification");
@@ -161,7 +162,7 @@ const setMeetingLink = async (doctorId, appointmentId, meetingLink) => {
   const appointment = await Appointment.findOne({
     _id: appointmentId,
     doctor: doctorId,
-  });
+  }).select("+meetingSpaceName +meetingEventId");
 
   if (!appointment) return null;
 
@@ -172,10 +173,22 @@ const setMeetingLink = async (doctorId, appointmentId, meetingLink) => {
     };
   }
 
+  // 🔒 A different link replaces the old one → close the old auto room
+  let oldRoom = null;
+  if (meetingLink !== appointment.meetingLink) {
+    oldRoom = { spaceName: appointment.meetingSpaceName, eventId: appointment.meetingEventId };
+    appointment.meetingProvider = "manual";
+    appointment.meetingGeneratedAt = null;
+    appointment.meetingSpaceName = null;
+    appointment.meetingEventId = null;
+  }
+
   appointment.meetingLink = meetingLink;
   // Reset sent flag if doctor changes the link after sending
   appointment.meetingLinkSentAt = null;
+  appointment.meetingLinkSentBy = null;
   await appointment.save();
+  if (oldRoom) meetingLinkService.closeRoomByIds(oldRoom.spaceName, oldRoom.eventId);
 
   const populatedAppointment = await Appointment.findById(
   appointment._id
@@ -196,7 +209,7 @@ const generateMeetingLink = async (doctorId, appointmentId) => {
   const appointment = await Appointment.findOne({
     _id: appointmentId,
     doctor: doctorId,
-  });
+  }).select("+meetingSpaceName +meetingEventId");
 
   if (!appointment) return null;
 
@@ -218,12 +231,25 @@ const generateMeetingLink = async (doctorId, appointmentId) => {
     return { error: "Failed to generate meeting link. Please try again." };
   }
 
+  // 🔒 the previous room (auto or earlier Generate) is closed once replaced
+  const oldRoom = { spaceName: appointment.meetingSpaceName, eventId: appointment.meetingEventId };
+
   appointment.meetingLink = result.meetingLink;
   appointment.meetingProvider = "google_meet";
   appointment.meetingGeneratedAt = new Date();
+  appointment.meetingSpaceName = result.spaceName || null;
+  appointment.meetingEventId = result.eventId || null;
   // New link → not sent yet (doctor still clicks Send to Patient)
   appointment.meetingLinkSentAt = null;
-  await appointment.save();
+  appointment.meetingLinkSentBy = null;
+  try {
+    await appointment.save();
+  } catch (err) {
+    // couldn't store it → don't leave an orphan room open
+    meetingLinkService.closeRoomByIds(result.spaceName, result.eventId);
+    throw err;
+  }
+  meetingLinkService.closeRoomByIds(oldRoom.spaceName, oldRoom.eventId);
 
   const populatedAppointment = await Appointment.findById(appointment._id)
     .populate("user", "fullName nickName phone countryCode profilePhoto updatedAt")
@@ -251,10 +277,17 @@ const markMeetingLinkSent = async (doctorId, appointmentId) => {
     return { error: `Cannot send link for a ${appointment.status} appointment` };
   }
 
+  // ⏱️ No spamming the patient: one send per minute
+  if (!meetingLinkService.canSendNow(appointment)) {
+    return { error: "The link was just sent. Please wait a minute before sending it again." };
+  }
+
   appointment.meetingLinkSentAt = new Date();
+  appointment.meetingLinkSentBy = "doctor";
   await appointment.save();
 
-  // 📧 Future: trigger email/SMS notification to patient here
+  // 📨 patient gets it in-app + email + WhatsApp (in the background)
+  meetingLinkService.deliverDoctorSend(appointment);
 
   const populatedAppointment = await Appointment.findById(
   appointment._id
@@ -291,7 +324,12 @@ const cancelByDoctor = async (doctorId, appointmentId, reason) => {
   appointment.cancelledBy = "doctor";
   appointment.cancelledReason = reason.trim();
   appointment.cancelledAt = new Date();
+  // 🔒 the link dies with the appointment
+  appointment.meetingLink = "";
+  appointment.meetingLinkSentAt = null;
+  appointment.meetingLinkSentBy = null;
   await appointment.save();
+  meetingLinkService.closeMeetingRoom(appointment._id);
 
   // 🎁 sync linked free-consult card → cancelled
   if (appointment.paidWithPlanCredit) {
@@ -406,7 +444,7 @@ const rescheduleByDoctor = async (doctorId, appointmentId, scheduledAt, reason) 
 
   // 🌍 This doctor's own zone governs slot alignment, day-of-week matching,
   // and how times read in notifications.
-  const doctorDoc = await Doctor.findById(doctorId).select("fullName email timezone").lean();
+  const doctorDoc = await Doctor.findById(doctorId).select("fullName personalEmail timezone").lean();
   const doctorTimezone = doctorDoc?.timezone || DEFAULT_TIMEZONE;
 
   // Validate new slot timing
@@ -459,6 +497,16 @@ const rescheduleByDoctor = async (doctorId, appointmentId, scheduledAt, reason) 
   appointment.meetingLinkSentAt = null;
   await appointment.save();
 
+  // 🎥 Same doctor + patient → same link, re-sent for the new time (created
+  // now if it was missing). The emails below carry the link, so the auto
+  // flow only adds WhatsApp.
+  await meetingLinkService.autoSendMeetingLink(appointment._id, {
+    trigger: "rescheduled",
+    channels: { inApp: false, email: false, whatsapp: true },
+  });
+  const linkNow = await Appointment.findById(appointment._id).select("meetingLink meetingLinkSentAt").lean();
+  const linkForEmail = linkNow?.meetingLinkSentAt ? linkNow.meetingLink : "";
+
   // 📧 Fetch patient once — reused for both the in-app notification and
   // the email, so both render the times in the PATIENT's own zone.
   const patientDoc = await User.findById(appointment.user).select("fullName nickName email timezone").lean();
@@ -503,11 +551,14 @@ const rescheduleByDoctor = async (doctorId, appointmentId, scheduledAt, reason) 
         rescheduledByLabel: "doctor",
         isDoctor: false,
         timezone: patientTimezone,
+        meetingLink: linkForEmail,
+        durationMinutes: appointment.durationMinutes,
       });
     }
-    if (doctorDoc?.email) {
+    // 📧 doctors have no login email field — their mail goes to personalEmail
+    if (doctorDoc?.personalEmail) {
       await emailService.sendRescheduleNotification({
-        to: doctorDoc.email,
+        to: doctorDoc.personalEmail,
         recipientName: doctorDoc.fullName || "Doctor",
         otherPartyName: appointment.patientName || "your patient",
         oldTime,
@@ -516,6 +567,8 @@ const rescheduleByDoctor = async (doctorId, appointmentId, scheduledAt, reason) 
         rescheduledByLabel: "you",
         isDoctor: true,
         timezone: doctorTimezone,
+        meetingLink: linkForEmail,
+        durationMinutes: appointment.durationMinutes,
       });
     }
   } catch (err) {
@@ -554,11 +607,16 @@ const markCompleteByDoctor = async (doctorId, appointmentId) => {
   if (!appointment.meetingLinkSentAt) {
     return { error: { status: 400, message: "Meeting hasn't started yet" } };
   }
+  // ⏰ the link now goes out at booking — completion opens 5 min after the start
+  if (!meetingLinkService.hasJoinWindowOpened(appointment)) {
+    return { error: { status: 400, message: "You can mark it complete 5 minutes after the meeting starts." } };
+  }
 
   appointment.status = "completed";
   appointment.completedBy = "doctor";
   appointment.completedAt = new Date();
   await appointment.save();
+  meetingLinkService.closeMeetingRoom(appointment._id);
 
   // 🎁 sync linked free-consult card → completed
   if (appointment.paidWithPlanCredit) {
@@ -771,6 +829,7 @@ const markNoShowByDoctor = async (doctorId, appointmentId) => {
 
   appointment.status = "no_show";
   await appointment.save();
+  meetingLinkService.closeMeetingRoom(appointment._id);
 
   // 🎁 a plan free-consult card used for this booking is consumed
   if (appointment.paidWithPlanCredit) {

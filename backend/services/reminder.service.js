@@ -24,6 +24,11 @@ const {
 const { buildProgressExportCsvs } = require("./progressCsvExport.service");
 const { sendHabitReminders } = require("./habitNotification.service");
 const { purgeExpired } = require("./userTrash.service");
+const { retryPendingMeetingLinks } = require("./meetingLink.service");
+const { autoCompleteFinishedAppointments } = require("./appointmentAutoComplete.service");
+
+// 🎥 the join link goes into reminders only once it has been sent
+const sentLinkOf = (apt) => (apt.meetingLinkSentAt && apt.meetingLink) || "";
 
 // 🗑️ users in Trash or deleted get no reminders / wishes / reports
 const isRemovedUser = (u) => !!(u && (u.trashedAt || u.deletedAt));
@@ -70,6 +75,8 @@ const send24hReminders = async () => {
                     scheduledAt: apt.scheduledAt,
                     isDoctor: false,
                     timezone: user.timezone,
+                    meetingLink: sentLinkOf(apt),
+                    durationMinutes: apt.durationMinutes,
                 });
             }
 
@@ -82,6 +89,8 @@ const send24hReminders = async () => {
                     scheduledAt: apt.scheduledAt,
                     isDoctor: true,
                     timezone: doctor.timezone,
+                    meetingLink: sentLinkOf(apt),
+                    durationMinutes: apt.durationMinutes,
                 });
             }
 
@@ -132,6 +141,8 @@ const send1hReminders = async () => {
                     scheduledAt: apt.scheduledAt,
                     isDoctor: false,
                     timezone: user.timezone,
+                    meetingLink: sentLinkOf(apt),
+                    durationMinutes: apt.durationMinutes,
                 });
             }
 
@@ -143,6 +154,8 @@ const send1hReminders = async () => {
                     scheduledAt: apt.scheduledAt,
                     isDoctor: true,
                     timezone: doctor.timezone,
+                    meetingLink: sentLinkOf(apt),
+                    durationMinutes: apt.durationMinutes,
                 });
             }
 
@@ -464,6 +477,20 @@ const startReminderCron = () => {
         await sendProgressReportExports();
         await sendBirthdayWishes();
         await processFreeConsultCards();
+        // 🎥 auto meeting links that failed at booking → try again
+        try {
+            const sent = await retryPendingMeetingLinks();
+            if (sent) console.log(`[MEETING LINK] retry sent ${sent} link(s)`);
+        } catch (err) {
+            console.error("[MEETING LINK RETRY ERROR]:", err.message);
+        }
+        // ✅ time ended + nobody pressed "Mark Complete" → complete it
+        try {
+            const done = await autoCompleteFinishedAppointments();
+            if (done) console.log(`[AUTO COMPLETE] completed ${done} appointment(s)`);
+        } catch (err) {
+            console.error("[AUTO COMPLETE ERROR]:", err.message);
+        }
         // 🗑️ users in Trash for 30 days → deleted permanently (personal details only)
         try {
             const purged = await purgeExpired();

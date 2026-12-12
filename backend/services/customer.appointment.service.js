@@ -41,6 +41,7 @@ const FreeConsultCard = require("../models/FreeConsultCard");
 const { resolveCustomerCurrency } = require("../utils/resolveCustomerCurrency.util");
 const { MAX_RESCHEDULE_COUNT, isWithinRescheduleCutoff } = require("../utils/reschedulePolicy");
 const PatientCase = require("../models/PatientCase");
+const meetingLinkService = require("./meetingLink.service");
 const {
   resolveBookingCase,
   createCaseForAppointment,
@@ -480,6 +481,15 @@ const createBooking = async ({ userId, doctorId, scheduledAt, notes = "", platfo
     console.log("DOCTOR NOTIFICATION ERROR:", err);
   }
 
+  // 🎥 Auto meeting link → patient + doctor (in-app, email, WhatsApp).
+  // Waits a few seconds at most; never fails the booking.
+  const linkFields = await meetingLinkService.autoSendAfterBooking(appointment._id);
+  if (linkFields) {
+    for (const k of ["meetingLink", "meetingLinkSentAt", "meetingLinkSentBy", "meetingProvider", "meetingGeneratedAt"]) {
+      appointment[k] = linkFields[k];
+    }
+  }
+
   return { appointment, paymentResult };
 };
 
@@ -615,6 +625,11 @@ const finalizeAppointmentTx = async (tx) => {
   const existing = await Appointment.findOne({ paymentProvider: "paypal", transactionId: tx.captureId });
   if (existing) {
     if (tx.status !== "completed") await markCompleted(tx, { appointmentId: existing._id, notify: false });
+    // 🎥 a crash right after creating it may have skipped the link — a no-op
+    // once sent (autoSendMeetingLink only claims unsent, unlocked ones)
+    if (!existing.meetingLinkSentAt && !existing.meetingLink) {
+      await meetingLinkService.autoSendAfterBooking(existing._id);
+    }
     return { tx, record: existing };
   }
 
@@ -724,6 +739,14 @@ const finalizeAppointmentTx = async (tx) => {
     });
   } catch (err) {
     console.log("DOCTOR NOTIFICATION ERROR:", err);
+  }
+
+  // 🎥 Auto meeting link → patient + doctor (never fails the booking)
+  const linkFields = await meetingLinkService.autoSendAfterBooking(appointment._id);
+  if (linkFields) {
+    for (const k of ["meetingLink", "meetingLinkSentAt", "meetingLinkSentBy", "meetingProvider", "meetingGeneratedAt"]) {
+      appointment[k] = linkFields[k];
+    }
   }
 
   return { tx, record: appointment };
@@ -877,7 +900,12 @@ const cancelByUser = async (userId, appointmentId, reason = "") => {
   appointment.status = "cancelled";
   appointment.cancelledBy = "user";
   appointment.cancelledReason = cleanReason || "Cancelled by user";
+  // 🔒 the link dies with the appointment (booking another doctor = new link)
+  appointment.meetingLink = "";
+  appointment.meetingLinkSentAt = null;
+  appointment.meetingLinkSentBy = null;
   await appointment.save();
+  meetingLinkService.closeMeetingRoom(appointment._id);
 
   // 🎁 sync linked free-consult card → cancelled (credit NOT refunded, by design)
   if (appointment.paidWithPlanCredit) {
@@ -992,7 +1020,7 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
   // 🌍 Fetch the doctor's zone once — their wall-clock grid governs slot
   // alignment, day-of-week matching, and how times read in notifications.
   const doctorForReschedule = await Doctor.findById(appointment.doctor)
-    .select("fullName email timezone")
+    .select("fullName personalEmail timezone")
     .lean();
   const doctorTimezone = doctorForReschedule?.timezone || DEFAULT_TIMEZONE;
 
@@ -1070,6 +1098,16 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
   appointment.meetingLinkSentAt = null;
   await appointment.save();
 
+  // 🎥 Same doctor + patient → same link, re-sent for the new time (created
+  // now if it was missing). The emails below carry the link, so the auto
+  // flow only adds WhatsApp.
+  await meetingLinkService.autoSendMeetingLink(appointment._id, {
+    trigger: "rescheduled",
+    channels: { inApp: false, email: false, whatsapp: true },
+  });
+  const linkNow = await Appointment.findById(appointment._id).select("meetingLink meetingLinkSentAt").lean();
+  const linkForEmail = linkNow?.meetingLinkSentAt ? linkNow.meetingLink : "";
+
   // 🔔 In-app notify doctor (rendered in the doctor's own zone)
   try {
     await Notification.create({
@@ -1103,9 +1141,10 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
   try {
     const emailService = require("./email.service");
     const doctorDoc = doctorForReschedule;
-    if (doctorDoc?.email) {
+    // 📧 doctors have no login email field — their mail goes to personalEmail
+    if (doctorDoc?.personalEmail) {
       await emailService.sendRescheduleNotification({
-        to: doctorDoc.email,
+        to: doctorDoc.personalEmail,
         recipientName: doctorDoc.fullName || "Doctor",
         otherPartyName: appointment.patientName || "your patient",
         oldTime,
@@ -1114,6 +1153,8 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
         rescheduledByLabel: "patient",
         isDoctor: true,
         timezone: doctorTimezone,
+        meetingLink: linkForEmail,
+        durationMinutes: appointment.durationMinutes,
       });
     }
     if (userForReschedule?.email) {
@@ -1127,6 +1168,8 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
         rescheduledByLabel: "you",
         isDoctor: false,
         timezone: userTimezone,
+        meetingLink: linkForEmail,
+        durationMinutes: appointment.durationMinutes,
       });
     }
   } catch (err) {
@@ -1168,11 +1211,16 @@ const markComplete = async ({ appointmentId, actorId, actorType }) => {
   if (!appointment.meetingLinkSentAt) {
     return { error: { status: 400, message: "Meeting hasn't started yet" } };
   }
+  // ⏰ the link now goes out at booking — completion opens 5 min after the start
+  if (!meetingLinkService.hasJoinWindowOpened(appointment)) {
+    return { error: { status: 400, message: "You can mark it complete 5 minutes after the meeting starts." } };
+  }
 
   appointment.status = "completed";
   appointment.completedBy = actorType;
   appointment.completedAt = new Date();
   await appointment.save();
+  meetingLinkService.closeMeetingRoom(appointment._id);
 
   // 🎁 sync linked free-consult card → completed
   if (appointment.paidWithPlanCredit) {
