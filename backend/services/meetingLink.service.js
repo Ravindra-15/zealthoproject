@@ -38,6 +38,7 @@ const googleMeetService = require("./googleMeet.service");
 const { sendMeetingLinkEmail } = require("./email.service");
 const { sendWhatsApp } = require("./whatsapp.service");
 const { formatInZone, DEFAULT_TIMEZONE } = require("../utils/timezone");
+const { customerWhatsAppTo, doctorWhatsAppTo } = require("../utils/whatsappRecipient");
 
 const ACTIVE_STATUSES = ["pending", "confirmed"];
 const MAX_AUTO_ATTEMPTS = 5; // booking try + up to 4 cron retries
@@ -65,16 +66,9 @@ const hasJoinWindowOpened = (appt, now = Date.now()) =>
 
 const firstName = (name) => String(name || "").trim().split(/\s+/)[0] || "there";
 
-// 📱 WhatsApp number for a patient: their saved WhatsApp number, else their
-// phone (national number + country dial code). Most Indian users use the
-// same number for both.
-const patientWhatsAppNumber = (user) => {
-  if (!user) return null;
-  const wa = String(user.whatsapp || "").trim();
-  if (wa.replace(/\D/g, "").length >= 7) return wa;
-  if (user.phone) return `${user.countryCode || "+91"}${user.phone}`;
-  return null;
-};
+// 📱 WhatsApp number for a patient: the WhatsApp number they gave us, else
+// their mobile / phone — see utils/whatsappRecipient.js
+const patientWhatsAppNumber = customerWhatsAppTo;
 
 const isRemovedUser = (u) => !!(u && (u.trashedAt || u.deletedAt));
 
@@ -106,9 +100,9 @@ const deliverMeetingLink = async (appt, { trigger = "booked", channels = ALL_CHA
 
     const [user, doctor] = await Promise.all([
       User.findById(appt.user)
-        .select("fullName nickName email phone countryCode whatsapp timezone trashedAt deletedAt")
+        .select("fullName nickName email phone countryCode whatsapp whatsappNumber timezone trashedAt deletedAt")
         .lean(),
-      Doctor.findById(appt.doctor).select("fullName personalEmail phone timezone").lean(),
+      Doctor.findById(appt.doctor).select("fullName personalEmail phone whatsapp timezone").lean(),
     ]);
 
     const patientName = user?.fullName || user?.nickName || appt.patientName || "Patient";
@@ -246,7 +240,7 @@ const deliverMeetingLink = async (appt, { trigger = "booked", channels = ALL_CHA
       }
       if (ch.whatsapp) {
         tasks.push(
-          sendWhatsApp({ to: doctor.phone, event: `meeting_link_${trigger}_doctor`, body: waBody }).then(
+          sendWhatsApp({ to: doctorWhatsAppTo(doctor), event: `meeting_link_${trigger}_doctor`, body: waBody }).then(
             (r) => (result.doctor.whatsapp = r.status)
           )
         );

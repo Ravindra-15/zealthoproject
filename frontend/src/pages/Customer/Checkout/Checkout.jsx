@@ -56,7 +56,7 @@ const Checkout = () => {
   const legal = useLegalContent();
   const consent = legal.notice("checkout_consent");
   const navigate = useNavigate();
-  const { requireCompleteProfile, profileGateModal } = useProfileGate();
+  const { requireCompleteProfile, askForWhatsApp, profileGateModal } = useProfileGate();
   const location = useLocation();
 
   const [intent, setIntent] = useState(null);
@@ -243,6 +243,12 @@ const Checkout = () => {
 
       // 👤 phone + location needed before booking — ask first if missing
       if (!(await requireCompleteProfile("/checkout"))) return;
+
+      // 💬 WhatsApp number for booking updates — asked until given; Skip never blocks
+      setPaying(false);
+      await askForWhatsApp();
+      if (!isMountedRef.current) return;
+      setPaying(true);
 
       // The server decides free vs paid (it re-checks credits/consult cards
       // and that the slot is still open) — the client never guesses.

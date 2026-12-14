@@ -25,6 +25,18 @@ const validateProfileUpdate = (req, res, next) => {
   if (whatsapp !== undefined && !/^\+?[0-9\s-]{7,20}$/.test(whatsapp))
     return errorResponse(res, "Invalid whatsapp number", 400);
 
+  // 💬 WhatsApp number — dial code + number ("+91 98765 43210" is fine);
+  // stored as digits only. "" clears it (messages then go to the phone).
+  if (req.body.whatsappNumber !== undefined) {
+    const raw = req.body.whatsappNumber;
+    if (typeof raw !== "string" || !/^\+?[0-9\s-]{0,24}$/.test(raw.trim()))
+      return errorResponse(res, "Invalid WhatsApp number", 400);
+    const digits = raw.replace(/\D/g, "");
+    if (digits && (digits.length < 8 || digits.length > 15))
+      return errorResponse(res, "Enter a valid WhatsApp number with country code", 400);
+    req.body.whatsappNumber = digits;
+  }
+
   next();
 };
 

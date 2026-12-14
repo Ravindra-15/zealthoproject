@@ -22,6 +22,7 @@ const {
   sendEmailChangedByAdmin,
 } = require("./email.service");
 const { sendWhatsApp } = require("./whatsapp.service");
+const { customerWhatsAppTo } = require("../utils/whatsappRecipient");
 
 const EMAIL_TIMEOUT_MS = 10000;
 
@@ -49,9 +50,8 @@ const deliverEmail = async ({ to, isActive, recipientName, reasonLabel, descript
 // both the email and the WhatsApp message.
 const notifyUserStatusChanged = async ({ user, isActive, reasonLabel, description }) => {
   const first = (user.fullName || "there").split(" ")[0];
-  // 📱 `whatsapp` is stored as "<dialcode><number>" with no separators —
-  // sendWhatsApp's own normalizer handles that shape directly.
-  const phone = user.whatsapp || user.phone;
+  // 📱 WhatsApp number → profile mobile → phone with its dial code
+  const phone = customerWhatsAppTo(user);
 
   const deactivationDetail = [reasonLabel, description].filter(Boolean).join(" — ");
 

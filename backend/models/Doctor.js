@@ -128,6 +128,15 @@ const doctorSchema = new mongoose.Schema(
       match: [/^[0-9+\-\s()]{7,20}$/, "Invalid phone number"],
     },
 
+    // 💬 WhatsApp number for notifications ("+91 9876543210"), set by the
+    // admin. Empty → messages go to `phone` (utils/whatsappRecipient.js).
+    whatsapp: {
+      type: String,
+      trim: true,
+      default: null,
+      match: [/^[0-9+\-\s()]{7,20}$/, "Invalid WhatsApp number"],
+    },
+
     qualifications: {
       type: String,
       trim: true,

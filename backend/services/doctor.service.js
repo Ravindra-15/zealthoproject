@@ -128,6 +128,8 @@ const createDoctor = async (doctorData, createdBy) => {
     // 📧📱 entered by the admin at onboarding; the doctor can edit both later
     personalEmail: doctorData.personalEmail || null,
     phone: doctorData.phone || null,
+    // 💬 optional — empty means WhatsApp messages go to `phone`
+    whatsapp: doctorData.whatsapp || null,
     username,
     password: plainPassword,
     mustChangePassword: true,
@@ -266,11 +268,13 @@ const updateDoctor = async (doctorId, updates) => {
     "isFeatured",
     "featuredUntil",
     "programs",
+    "whatsapp", // 💬 admin-set WhatsApp number (null clears it)
   ];
 
   // 🖼️📄 File-path fields allow explicit null (removal) — everything else
   // is only set when actually provided.
   const NULLABLE_FIELDS = new Set([
+    "whatsapp",
     "photo",
     "licenceDocument",
     "licenceDocumentOriginalName",

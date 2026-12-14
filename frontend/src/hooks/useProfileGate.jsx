@@ -4,6 +4,7 @@
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import CompleteProfileModal from "../components/customer/CompleteProfileModal";
+import WhatsAppNumberModal from "../components/customer/WhatsAppNumberModal";
 import { fetchMyProfile } from "../services/customerProfileService";
 import {
   getMissingProfileFields,
@@ -18,6 +19,8 @@ import {
 export function useProfileGate() {
   const navigate = useNavigate();
   const [gate, setGate] = useState(null); // { missing, nextPath }
+  const [waPrompt, setWaPrompt] = useState(null); // { user, resolve }
+  const lastUserRef = useRef(null); // profile fetched by the last gate check
 
   const requireCompleteProfile = useCallback(async (nextPath) => {
     let user;
@@ -26,24 +29,55 @@ export function useProfileGate() {
     } catch {
       return true; // a failed lookup never blocks; the action's own checks still run
     }
+    lastUserRef.current = user;
     const missing = getMissingProfileFields(user);
     if (missing.length === 0) return true;
     setGate({ missing, nextPath });
     return false;
   }, []);
 
-  const profileGateModal = gate ? (
-    <CompleteProfileModal
-      missing={gate.missing}
-      onComplete={() => {
-        setGate(null);
-        navigate(buildCompleteProfilePath(gate.nextPath));
-      }}
-      onClose={() => setGate(null)}
-    />
-  ) : null;
+  // 💬 `await askForWhatsApp()` → resolves once the customer saved a WhatsApp
+  // number or skipped. Asked at every booking / plan purchase until they give
+  // one; never blocks (no number → WhatsApp updates go to their phone).
+  const askForWhatsApp = useCallback(async () => {
+    let user = lastUserRef.current;
+    if (!user) {
+      try {
+        user = await fetchMyProfile();
+      } catch {
+        return; // can't tell → don't hold up the booking / payment
+      }
+    }
+    if (user?.whatsappNumber) return;
+    await new Promise((resolve) => setWaPrompt({ user, resolve }));
+  }, []);
 
-  return { requireCompleteProfile, profileGateModal };
+  const profileGateModal = (
+    <>
+      {gate && (
+        <CompleteProfileModal
+          missing={gate.missing}
+          onComplete={() => {
+            setGate(null);
+            navigate(buildCompleteProfilePath(gate.nextPath));
+          }}
+          onClose={() => setGate(null)}
+        />
+      )}
+      {waPrompt && (
+        <WhatsAppNumberModal
+          user={waPrompt.user}
+          onDone={(updated) => {
+            if (updated) lastUserRef.current = updated;
+            waPrompt.resolve();
+            setWaPrompt(null);
+          }}
+        />
+      )}
+    </>
+  );
+
+  return { requireCompleteProfile, askForWhatsApp, profileGateModal };
 }
 
 // ============================================

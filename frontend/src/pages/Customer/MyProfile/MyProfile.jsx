@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   Mail,
   Phone,
+  MessageCircle,
   Cake,
   MapPin,
   Calendar,
@@ -365,6 +366,12 @@ export default function MyProfile() {
                   {[
                     { icon: Mail, label: "Email", value: user?.email || "—" },
                     { icon: Phone, label: "Phone Number", value: fullPhone },
+                    {
+                      icon: MessageCircle,
+                      label: "WhatsApp Number",
+                      // empty → WhatsApp updates go to the phone number
+                      value: user?.whatsappNumber ? `+${user.whatsappNumber}` : "Same as phone",
+                    },
                     { icon: Cake, label: "Date of Birth", value: dob },
                   ].map(({ icon: Icon, label, value }) => (
                     <div

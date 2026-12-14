@@ -22,7 +22,7 @@ const getProfile = async (req, res) => {
 
 const updateProfile = async (req, res) => {
   try {
-    const allowed = ["fullName", "nickName", "dob", "country", "countryIso", "state", "city", "pincode", "whatsapp", "profilePhoto", "timezone"];
+    const allowed = ["fullName", "nickName", "dob", "country", "countryIso", "state", "city", "pincode", "whatsapp", "whatsappNumber", "profilePhoto", "timezone"];
     const updates = {};
     allowed.forEach((key) => {
       if (req.body[key] !== undefined) updates[key] = req.body[key];

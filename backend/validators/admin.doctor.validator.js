@@ -272,6 +272,11 @@ const validateCreateDoctor = (req, res, next) => {
   req.body.personalEmail = personalEmail;
   req.body.phone = phone;
 
+  // 💬 WhatsApp (optional) — same "+<dial code> <number>" shape; empty → phone is used
+  const waError = normalizeDoctorWhatsApp(req);
+  if (waError) return rejectCreate(req, res, waError);
+  if (!req.body.whatsapp) delete req.body.whatsapp;
+
   // ✅ All checks passed
   next();
 };
@@ -280,8 +285,27 @@ const validateCreateDoctor = (req, res, next) => {
 // ✏️ VALIDATE UPDATE DOCTOR
 // ============================================
 
+// 💬 Doctor WhatsApp number: "+<dial> <number>" or "" / null (cleared → phone used).
+// Normalizes req.body.whatsapp in place; returns an error message or null.
+const normalizeDoctorWhatsApp = (req) => {
+  if (req.body.whatsapp === undefined) return null;
+  const raw = req.body.whatsapp;
+  if (raw === null || (typeof raw === "string" && !raw.trim())) {
+    req.body.whatsapp = null;
+    return null;
+  }
+  if (typeof raw !== "string") return "Enter a valid WhatsApp number";
+  const wa = raw.trim().replace(/\s+/g, " ");
+  if (!/^\+\d{1,4} \d{4,14}$/.test(wa)) return "Enter a valid WhatsApp number";
+  req.body.whatsapp = wa;
+  return null;
+};
+
 const validateUpdateDoctor = (req, res, next) => {
   const { fullName, domain, specializations, shortBio } = req.body;
+
+  const waError = normalizeDoctorWhatsApp(req);
+  if (waError) return res.status(400).json({ success: false, message: waError });
 
   // 🏥 programs — optional on update, but never empty when sent
   if (req.body.programs !== undefined) {

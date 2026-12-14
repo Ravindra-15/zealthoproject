@@ -58,6 +58,7 @@ const maskUserContact = (user) => {
     email: maskEmail(user.email),
     phone: maskPhone(user.phone),
     whatsapp: maskPhone(user.whatsapp),
+    whatsappNumber: maskPhone(user.whatsappNumber),
   };
 };
 

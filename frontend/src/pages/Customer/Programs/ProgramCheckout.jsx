@@ -13,7 +13,7 @@ export default function ProgramCheckout() {
   const { id } = useParams();
   const { state } = useLocation();
   const navigate = useNavigate();
-  const { requireCompleteProfile, profileGateModal } = useProfileGate();
+  const { requireCompleteProfile, askForWhatsApp, profileGateModal } = useProfileGate();
 
   const customerToken =
     localStorage.getItem("token") || sessionStorage.getItem("token");
@@ -61,6 +61,11 @@ export default function ProgramCheckout() {
 
       // 👤 phone + location needed before a plan — ask first if missing
       if (!(await requireCompleteProfile(`/programs/${id}/checkout`))) return;
+
+      // 💬 WhatsApp number for plan updates — asked until given; Skip never blocks
+      setLoading(false);
+      await askForWhatsApp();
+      setLoading(true);
 
       await subscribeToProgram({
         programId: id,
