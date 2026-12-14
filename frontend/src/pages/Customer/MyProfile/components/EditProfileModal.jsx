@@ -90,6 +90,11 @@ export default function EditProfileModal({ user, onClose, onUpdated }) {
   const [phoneCountry, setPhoneCountry] = useState(parsedPhone.country);
   const [phoneNumber, setPhoneNumber] = useState(parsedPhone.number);
 
+  // 💬 WhatsApp number (separate from the phone; optional — empty → updates go to the phone)
+  const parsedWa = parseStoredPhone(user?.whatsappNumber);
+  const [waCountry, setWaCountry] = useState(user?.whatsappNumber ? parsedWa.country : parsedPhone.country);
+  const [waNumber, setWaNumber] = useState(user?.whatsappNumber ? parsedWa.number : "");
+
   const [saving, setSaving] = useState(false);
 
   // ↩️ Resolve the saved country/state/city text against the dropdown data,
@@ -235,6 +240,11 @@ export default function EditProfileModal({ user, onClose, onUpdated }) {
     const phoneError = validatePhone(phoneNumber, phoneCountry);
     if (phoneError) return phoneError;
 
+    if (waNumber) {
+      const waError = validatePhone(waNumber, waCountry);
+      if (waError) return waError.replace(/^Phone number/, "WhatsApp number");
+    }
+
     return null;
   };
 
@@ -260,6 +270,8 @@ export default function EditProfileModal({ user, onClose, onUpdated }) {
       // number concatenated, no "+" or separators — so nothing else that
       // reads `whatsapp` (admin masking, etc.) needs to change.
       whatsapp: `${phoneCountry.dialCode}${phoneNumber}`,
+      // 💬 "" clears it — WhatsApp updates then go to the phone above
+      whatsappNumber: waNumber ? `${waCountry.dialCode}${waNumber}` : "",
     };
 
     setSaving(true);
@@ -439,6 +451,48 @@ export default function EditProfileModal({ user, onClose, onUpdated }) {
                 placeholder="Phone Number"
               />
             </div>
+          </div>
+
+          {/* 💬 WhatsApp number — optional */}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1">
+              <label htmlFor="profile-whatsapp" className="block text-xs font-medium text-gray-600">
+                WhatsApp Number
+              </label>
+              {phoneNumber && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWaCountry(phoneCountry);
+                    setWaNumber(phoneNumber);
+                  }}
+                  className="text-xs font-semibold text-orange-600 hover:text-orange-700"
+                >
+                  Same as phone
+                </button>
+              )}
+            </div>
+            <div className="flex w-full gap-2">
+              <CountryCodeSelect
+                value={waCountry}
+                onChange={(c) => {
+                  setWaCountry(c);
+                  setWaNumber((prev) => prev.slice(0, c.max));
+                }}
+              />
+              <input
+                id="profile-whatsapp"
+                type="tel"
+                inputMode="numeric"
+                value={waNumber}
+                onChange={(e) => setWaNumber(e.target.value.replace(/\D/g, "").slice(0, waCountry.max))}
+                className="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-orange-400"
+                placeholder="WhatsApp Number"
+              />
+            </div>
+            <p className="mt-1 text-[11px] text-gray-400">
+              Optional. Meeting links and updates are sent here; if empty, we use your phone number.
+            </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-4">

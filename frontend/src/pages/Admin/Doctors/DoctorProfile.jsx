@@ -33,6 +33,7 @@ import {
   ChevronRight,
   ShieldCheck,
   Lock,
+  MessageCircle,
 } from "lucide-react";
 import toast from "react-hot-toast";
 import DOMPurify from "dompurify";
@@ -530,6 +531,25 @@ const DoctorProfile = () => {
                 ) : (
                   <p className="text-sm text-gray-400 italic">
                     Not yet provided
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* 💬 WhatsApp */}
+            <div className="flex items-start gap-3 p-4 bg-gray-50 rounded-xl border border-gray-100">
+              <div className="w-10 h-10 rounded-lg flex-shrink-0 bg-green-50 flex items-center justify-center">
+                <MessageCircle size={18} className="text-green-600" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-[10px] font-semibold tracking-wider text-gray-500 uppercase mb-1">
+                  WhatsApp Number
+                </p>
+                {doctor.whatsapp ? (
+                  <p className="text-sm text-gray-800 font-medium truncate">{doctor.whatsapp}</p>
+                ) : (
+                  <p className="text-sm text-gray-400 italic">
+                    {hasPhone ? "Same as mobile number" : "Not yet provided"}
                   </p>
                 )}
               </div>

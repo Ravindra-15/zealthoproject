@@ -74,6 +74,7 @@ export const createDoctor = async (data) => {
   // 📧📱 Contact — the login details are emailed to personalEmail
   if (data.personalEmail) formData.append("personalEmail", data.personalEmail);
   if (data.phone) formData.append("phone", data.phone);
+  if (data.whatsapp) formData.append("whatsapp", data.whatsapp);
 
   const response = await adminApi.post("/admin/doctors", formData, {
     headers: {
@@ -97,6 +98,8 @@ export const updateDoctor = async (doctorId, data, options = {}) => {
   }
   if (data.shortBio !== undefined) formData.append("shortBio", data.shortBio);
   if (Array.isArray(data.programs)) formData.append("programs", JSON.stringify(data.programs));
+  // 💬 "" clears the WhatsApp number (messages then go to the mobile)
+  if (data.whatsapp !== undefined) formData.append("whatsapp", data.whatsapp);
   // 🌟 Featuring fields
   if (data.isFeatured !== undefined) {
     formData.append("isFeatured", data.isFeatured ? "true" : "false");

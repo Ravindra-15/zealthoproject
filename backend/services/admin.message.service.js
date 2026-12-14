@@ -14,6 +14,7 @@ const ProgramSubscription = require("../models/ProgramSubscription");
 const BroadcastMessage = require("../models/BroadcastMessage");
 const { sendBroadcastMessageEmail } = require("./email.service");
 const { sendWhatsApp, normalizePhone, isWhatsAppLive } = require("./whatsapp.service");
+const { customerWhatsAppTo, doctorWhatsAppTo, CUSTOMER_WHATSAPP_FIELDS } = require("../utils/whatsappRecipient");
 
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 500;
@@ -35,11 +36,11 @@ const uniq = (list) => [...new Set(list.filter(Boolean))];
 const resolveRecipients = async ({ audienceType, programId }) => {
   if (audienceType === "doctors") {
     const doctors = await Doctor.find({ isActive: true })
-      .select("personalEmail phone")
+      .select("personalEmail phone whatsapp")
       .lean();
     return {
       emails: uniq(doctors.map((d) => d.personalEmail)),
-      phones: uniq(doctors.map((d) => normalizePhone(d.phone))),
+      phones: uniq(doctors.map((d) => normalizePhone(doctorWhatsAppTo(d)))),
     };
   }
 
@@ -49,11 +50,10 @@ const resolveRecipients = async ({ audienceType, programId }) => {
     customer: { $ne: null },
   });
   const users = await User.find({ _id: { $in: customerIds }, trashedAt: null, deletedAt: null })
-    .select("email whatsapp phone countryCode")
+    .select(`email ${CUSTOMER_WHATSAPP_FIELDS}`)
     .lean();
-  // 📱 WhatsApp number if they gave one, else their mobile with its dial code
-  const phoneOf = (u) =>
-    normalizePhone(u.whatsapp) || (u.phone ? normalizePhone(`${u.countryCode || ""}${u.phone}`) : null);
+  // 📱 WhatsApp number if they gave one, else their mobile / phone
+  const phoneOf = (u) => normalizePhone(customerWhatsAppTo(u));
   return {
     emails: uniq(users.map((u) => u.email)),
     phones: uniq(users.map(phoneOf)),

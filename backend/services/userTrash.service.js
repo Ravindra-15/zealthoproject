@@ -206,6 +206,7 @@ const PERSONAL_FIELDS = [
   "password",
   "phone",
   "whatsapp",
+  "whatsappNumber",
   "nickName",
   "dob",
   "country",

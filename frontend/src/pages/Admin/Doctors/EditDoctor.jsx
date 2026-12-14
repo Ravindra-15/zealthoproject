@@ -250,6 +250,7 @@ const EditDoctor = () => {
           specializations: doctor.specializations,
           programs: doctor.programs,
           shortBio: doctor.shortBio,
+          whatsapp: doctor.whatsapp || "",
         }}
         existingPhotoUrl={buildPhotoUrl(doctor.photo, doctor.updatedAt)}
         existingLicenceNumber={doctor.licenceNumber}

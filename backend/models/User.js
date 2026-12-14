@@ -145,6 +145,18 @@ const userSchema = new mongoose.Schema(
       match: [/^\+?[0-9\s-]{0,20}$/, "Invalid whatsapp number"],
     },
 
+    // 💬 WhatsApp number for notifications — dial code + number, digits only
+    // (e.g. "919876543210"). Asked in a popup at booking / plan purchase and
+    // editable in My Profile. Empty → messages go to the phone number instead
+    // (utils/whatsappRecipient.js). NOTE: `whatsapp` above is, despite its
+    // name, the profile MOBILE number — this is the separate WhatsApp one.
+    whatsappNumber: {
+      type: String,
+      trim: true,
+      default: "",
+      match: [/^(\d{8,15})?$/, "Invalid WhatsApp number"],
+    },
+
     // ============================================
     // 🌍 TIMEZONE (for appointment/notification display)
     // ============================================

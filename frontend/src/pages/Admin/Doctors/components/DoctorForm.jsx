@@ -27,6 +27,7 @@ import { loadCountriesWithTimezones } from "../../../../data/location";
 import ChipsInput from "./ChipsInput";
 import CountryCodeSelect from "../../../../components/common/CountryCodeSelect";
 import { COUNTRIES, DEFAULT_COUNTRY } from "../../../../data/countries";
+import { parseStoredPhone } from "../../../../utils/phone";
 import { fetchDoctorOptions } from "../../../../services/doctorService";
 import { DOCTOR_PROGRAMS, ALL_PROGRAM_IDS } from "../../../../utils/doctorPrograms";
 
@@ -121,6 +122,11 @@ const DoctorForm = ({
   // 📱 dial code for the mobile — follows the doctor's country until changed by hand
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_COUNTRY);
   const [phoneCountryTouched, setPhoneCountryTouched] = useState(false);
+
+  // 💬 WhatsApp number (optional) — empty means messages go to the mobile number
+  const initialWa = parseStoredPhone(initialValues.whatsapp || "");
+  const [waCountry, setWaCountry] = useState(initialWa.country);
+  const [waNumber, setWaNumber] = useState(initialWa.number);
 
   // 🌍 Countries (+ their timezones) — only loaded on the onboarding form
   const [countries, setCountries] = useState([]);
@@ -317,6 +323,16 @@ const DoctorForm = ({
       }
     }
 
+    // 💬 WhatsApp — optional, but must be a valid number when given
+    if (waNumber) {
+      const okLength = waNumber.length >= waCountry.min && waNumber.length <= waCountry.max;
+      const okPattern = waCountry.pattern ? new RegExp(waCountry.pattern).test(waNumber) : true;
+      if (!okLength || !okPattern) {
+        toast.error(`Enter a valid WhatsApp number for ${waCountry.name}`);
+        return false;
+      }
+    }
+
     // 📄 Licence number — must fit the limit if provided
     if (form.licenceNumber.trim().length > LIMITS.LICENCE_NUMBER_MAX) {
       toast.error(`Licence number cannot exceed ${LIMITS.LICENCE_NUMBER_MAX} characters`);
@@ -353,6 +369,8 @@ const DoctorForm = ({
       ...(showContact
         ? { personalEmail: form.personalEmail.trim().toLowerCase(), phone: `+${phoneCountry.dialCode} ${form.phone}` }
         : {}),
+      // 💬 "" clears it on edit (messages then go to the mobile number)
+      whatsapp: waNumber ? `+${waCountry.dialCode} ${waNumber}` : "",
     });
   };
 
@@ -482,6 +500,52 @@ const DoctorForm = ({
               </div>
             </div>
           )}
+
+          {/* 💬 WhatsApp number (optional, add + edit) */}
+          <div className="sm:max-w-[calc(50%-0.5rem)]">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <label htmlFor="doctorWhatsapp" className="block text-sm font-medium text-gray-700">
+                WhatsApp Number
+              </label>
+              {showContact && form.phone && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWaCountry(phoneCountry);
+                    setWaNumber(form.phone);
+                  }}
+                  disabled={submitting}
+                  className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 disabled:opacity-50"
+                >
+                  Same as mobile
+                </button>
+              )}
+            </div>
+            <div className="flex items-stretch gap-2">
+              <CountryCodeSelect
+                value={waCountry}
+                onChange={(c) => {
+                  setWaCountry(c);
+                  setWaNumber((prev) => prev.slice(0, c.max));
+                }}
+                buttonClassName="h-full px-3 border border-gray-200 rounded-xl bg-white flex items-center gap-1.5 text-sm text-gray-700 hover:bg-gray-50 transition-colors"
+              />
+              <input
+                id="doctorWhatsapp"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="off"
+                value={waNumber}
+                onChange={(e) => setWaNumber(e.target.value.replace(/\D/g, "").slice(0, waCountry.max))}
+                disabled={submitting}
+                placeholder="WhatsApp number"
+                className="flex-1 min-w-0 px-4 py-3 bg-white border border-gray-200 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 disabled:bg-gray-50 disabled:cursor-not-allowed transition-colors"
+              />
+            </div>
+            <p className="mt-1.5 text-xs text-gray-400">
+              Optional. Appointment and meeting-link messages go here; if empty, they go to the mobile number.
+            </p>
+          </div>
 
           {/* 🏥 Domain */}
           <div>

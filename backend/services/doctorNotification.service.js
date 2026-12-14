@@ -13,6 +13,7 @@
 
 const { sendRawEmail } = require("./email.service");
 const { sendWhatsApp } = require("./whatsapp.service");
+const { doctorWhatsAppTo } = require("../utils/whatsappRecipient");
 const { doctorCredentialsEmail, firstName } = require("../utils/adminEmailTemplates");
 
 const EMAIL_TIMEOUT_MS = 10000;
@@ -74,7 +75,7 @@ const notifyDoctorCredentials = async ({ doctor, credentials, loginUrl, byName, 
   const [email, whatsapp] = await Promise.all([
     deliverEmail({ to: doctor.personalEmail, ...mail }),
     sendWhatsApp({
-      to: doctor.phone,
+      to: doctorWhatsAppTo(doctor),
       event: isReset ? "doctor_password_reset" : "doctor_account_created",
       // ⚠️ never put the password in a WhatsApp message
       body: isReset

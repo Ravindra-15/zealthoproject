@@ -38,7 +38,7 @@ const createDoctor = async (req, res) => {
       uploadedLicencePath = `/uploads/doctors/${licenceFile.filename}`;
     }
 
-    const { fullName, domain, specializations, shortBio, licenceNumber, timezone, country, countryIso, personalEmail, phone, programs } = req.body;
+    const { fullName, domain, specializations, shortBio, licenceNumber, timezone, country, countryIso, personalEmail, phone, whatsapp, programs } = req.body;
 
     const result = await doctorService.createDoctor(
       {
@@ -56,6 +56,7 @@ const createDoctor = async (req, res) => {
         countryIso,
         personalEmail,
         phone,
+        whatsapp,
         programs,
       },
       req.admin._id
