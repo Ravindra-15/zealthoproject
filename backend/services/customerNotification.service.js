@@ -24,6 +24,18 @@ const {
 const { sendWhatsApp } = require("./whatsapp.service");
 const { customerWhatsAppTo } = require("../utils/whatsappRecipient");
 
+const sendCustomerWhatsAppNotification = async ({ user, event, title, body }) => {
+  const to = customerWhatsAppTo(user);
+  if (!to) return { status: "skipped", reason: "missing_phone" };
+
+  const first = String(user.fullName || user.nickName || "there").trim().split(/\s+/)[0];
+  const message = [`Hi ${first}, ${title || "Zealtho update"}`, body, "Open Zealtho to view the details."]
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, 4000);
+  return sendWhatsApp({ to, event, body: message });
+};
+
 const EMAIL_TIMEOUT_MS = 10000;
 
 const deliverEmail = async ({ to, isActive, recipientName, reasonLabel, description }) => {
@@ -109,10 +121,16 @@ const notifyUserEmailChanged = async ({ user, previousEmail, changedAt = new Dat
   };
 
   const [current, previous] = await Promise.all([deliver(user.email), deliver(previousEmail)]);
+  const whatsapp = await sendCustomerWhatsAppNotification({
+    user,
+    event: "user_email_changed",
+    title: "Your sign-in email was changed",
+    body: "If you did not request this change, contact Zealtho support.",
+  });
   console.log(
     `[USER NOTIFY] email changed ${previousEmail} → ${user.email} | current:${current.status} previous:${previous.status}`
   );
-  return { currentEmail: current, previousEmail: previous };
+  return { currentEmail: current, previousEmail: previous, whatsapp };
 };
 
-module.exports = { notifyUserStatusChanged, notifyUserEmailChanged };
+module.exports = { notifyUserStatusChanged, notifyUserEmailChanged, sendCustomerWhatsAppNotification };

@@ -4,6 +4,41 @@
 
 const mongoose = require("mongoose");
 
+const dispatchCustomerWhatsApp = (notification) => {
+  if (!notification || notification.userType !== "customer") return;
+  if (notification.metadata?.whatsappAlreadySent || notification.type === "meeting_link") return;
+
+  setImmediate(async () => {
+    try {
+      const User = require("./User");
+      const { sendCustomerWhatsAppNotification } = require("../services/customerNotification.service");
+      const user = await User.findById(notification.userId)
+        .select("fullName nickName whatsappNumber whatsapp phone countryCode isActive trashedAt deletedAt")
+        .lean();
+      if (!user || user.isActive === false || user.trashedAt || user.deletedAt) return;
+
+      const title = String(notification.title || "Zealtho update").trim();
+      const body = String(notification.body || "").trim();
+      const rawLink = String(notification.metadata?.link || "").trim();
+      const appBaseUrl = process.env.CLIENT_URL || process.env.FRONTEND_URL || "";
+      const detailsLink = rawLink
+        ? (/^https?:\/\//i.test(rawLink) ? rawLink : appBaseUrl ? new URL(rawLink, appBaseUrl).toString() : "")
+        : "";
+      const result = await sendCustomerWhatsAppNotification({
+        user,
+        event: `notification_${notification.type || "general"}`,
+        title,
+        body: [body, detailsLink ? `View details: ${detailsLink}` : ""].filter(Boolean).join("\n\n"),
+      });
+      if (result.status === "failed") {
+        console.error(`[NOTIFICATION WHATSAPP ERROR] ${notification._id}:`, result.error);
+      }
+    } catch (err) {
+      console.error(`[NOTIFICATION WHATSAPP ERROR] ${notification?._id}:`, err.message);
+    }
+  });
+};
+
 const notificationSchema = new mongoose.Schema(
   {
     userId: {
@@ -69,6 +104,14 @@ const notificationSchema = new mongoose.Schema(
 
   { timestamps: true }
 );
+
+// Every newly created customer in-app notification also gets a WhatsApp
+// delivery attempt. Meeting links have a dedicated sender with the actual
+// join URL, so they are excluded here to avoid duplicate messages.
+notificationSchema.post("save", (notification) => dispatchCustomerWhatsApp(notification));
+notificationSchema.post("insertMany", (notifications) => {
+  for (const notification of notifications || []) dispatchCustomerWhatsApp(notification);
+});
 
 notificationSchema.index({
   userId: 1,

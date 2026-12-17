@@ -2,7 +2,8 @@
  * REMINDER SERVICE
  * Cron job — runs every 15 minutes.
  * Checks appointments starting in ~24h and ~1h, sends email reminders
- * to both user and doctor. Uses `reminded24hAt` / `reminded1hAt` flags
+ * to both user and doctor, and WhatsApp reminders to the customer. Uses
+ * `reminded24hAt` / `reminded1hAt` flags
  * on Appointment to avoid duplicate sends.
  */
 
@@ -26,9 +27,33 @@ const { sendHabitReminders } = require("./habitNotification.service");
 const { purgeExpired } = require("./userTrash.service");
 const { retryPendingMeetingLinks } = require("./meetingLink.service");
 const { autoCompleteFinishedAppointments } = require("./appointmentAutoComplete.service");
+const { sendWhatsApp } = require("./whatsapp.service");
+const { customerWhatsAppTo } = require("../utils/whatsappRecipient");
+const { formatInZone, DEFAULT_TIMEZONE } = require("../utils/timezone");
 
 // 🎥 the join link goes into reminders only once it has been sent
 const sentLinkOf = (apt) => (apt.meetingLinkSentAt && apt.meetingLink) || "";
+
+const sendAppointmentReminderWhatsApp = async ({ user, doctor, appointment, hoursBefore }) => {
+    const to = customerWhatsAppTo(user);
+    if (!to) return { status: "skipped" };
+
+    const firstName = String(user.fullName || user.nickName || "there").trim().split(/\s+/)[0];
+    const doctorName = doctor?.fullName || appointment.doctorName || "your doctor";
+    const time = formatInZone(appointment.scheduledAt, user.timezone || DEFAULT_TIMEZONE);
+    const when = hoursBefore === 24 ? `tomorrow at ${time}` : `in about 1 hour, at ${time}`;
+    const link = sentLinkOf(appointment);
+    const body = [
+        `Hi ${firstName}, reminder: your Zealtho consultation with ${doctorName} is ${when}.`,
+        link ? `Join the video call: ${link}` : "",
+    ].filter(Boolean).join("\n\n");
+
+    return sendWhatsApp({
+        to,
+        event: `appointment_reminder_${hoursBefore}h`,
+        body,
+    });
+};
 
 // 🗑️ users in Trash or deleted get no reminders / wishes / reports
 const isRemovedUser = (u) => !!(u && (u.trashedAt || u.deletedAt));
@@ -62,7 +87,9 @@ const send24hReminders = async () => {
     for (const apt of appointments) {
         try {
             const [user, doctor] = await Promise.all([
-                User.findById(apt.user).select("email fullName nickName timezone trashedAt deletedAt").lean(),
+                User.findById(apt.user)
+                    .select("email fullName nickName timezone trashedAt deletedAt whatsappNumber whatsapp phone countryCode")
+                    .lean(),
                 Doctor.findById(apt.doctor).select("personalEmail fullName timezone").lean(),
             ]);
 
@@ -78,6 +105,18 @@ const send24hReminders = async () => {
                     meetingLink: sentLinkOf(apt),
                     durationMinutes: apt.durationMinutes,
                 });
+            }
+
+            if (user && !isRemovedUser(user)) {
+                const whatsapp = await sendAppointmentReminderWhatsApp({
+                    user,
+                    doctor,
+                    appointment: apt,
+                    hoursBefore: 24,
+                });
+                if (whatsapp.status === "failed") {
+                    console.error(`[REMINDER 24h WHATSAPP ERROR] ${apt._id}:`, whatsapp.error);
+                }
             }
 
             // 📧 Send to doctor (rendered in their own zone)
@@ -129,7 +168,9 @@ const send1hReminders = async () => {
         // console.log("[DEBUG] Processing appointment:", apt._id, "scheduledAt:", apt.scheduledAt);
         try {
             const [user, doctor] = await Promise.all([
-                User.findById(apt.user).select("email fullName nickName timezone trashedAt deletedAt").lean(),
+                User.findById(apt.user)
+                    .select("email fullName nickName timezone trashedAt deletedAt whatsappNumber whatsapp phone countryCode")
+                    .lean(),
                 Doctor.findById(apt.doctor).select("personalEmail fullName timezone").lean(),
             ]);
 
@@ -144,6 +185,18 @@ const send1hReminders = async () => {
                     meetingLink: sentLinkOf(apt),
                     durationMinutes: apt.durationMinutes,
                 });
+            }
+
+            if (user && !isRemovedUser(user)) {
+                const whatsapp = await sendAppointmentReminderWhatsApp({
+                    user,
+                    doctor,
+                    appointment: apt,
+                    hoursBefore: 1,
+                });
+                if (whatsapp.status === "failed") {
+                    console.error(`[REMINDER 1h WHATSAPP ERROR] ${apt._id}:`, whatsapp.error);
+                }
             }
 
             if (doctor?.personalEmail) {
