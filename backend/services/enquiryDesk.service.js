@@ -359,7 +359,9 @@ const reply = async (id, admin, { body, nextStatus = "in_progress", alsoWhatsApp
     });
   }
   await C.syncIssue(enquiry._id);
-  await C.notifyCustomer(enquiry, nextStatus === "resolved" ? "resolved" : "reply", text);
+  await C.notifyCustomer(enquiry, nextStatus === "resolved" ? "resolved" : "reply", text, {
+    whatsappAlreadySent: alsoWhatsApp,
+  });
   return { enquiry: await Enquiry.findById(enquiry._id).lean(), emailStatus, whatsappStatus };
 };
 

@@ -103,6 +103,13 @@ exports.signup = async (req, res) => {
       // 👋 welcome email for new Google users (best-effort)
       const { sendWelcomeEmail } = require("../services/email.service");
       sendWelcomeEmail({ to: user.email, recipientName: user.fullName });
+      const { sendCustomerWhatsAppNotification } = require("../services/customerNotification.service");
+      sendCustomerWhatsAppNotification({
+        user,
+        event: "account_welcome",
+        title: "Welcome to Zealtho",
+        body: "Your account is ready. Open Zealtho to get started.",
+      }).catch((err) => console.error("[WELCOME WHATSAPP ERROR]:", err.message));
     }else {
       // Update unverified user
       user.password = hashedPassword;

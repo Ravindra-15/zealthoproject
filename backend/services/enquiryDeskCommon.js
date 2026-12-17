@@ -209,7 +209,7 @@ const customerAccountFor = async (enquiry) => {
   return u?._id || null;
 };
 
-const notifyCustomer = async (enquiry, kind, body = "") => {
+const notifyCustomer = async (enquiry, kind, body = "", { whatsappAlreadySent = false } = {}) => {
   try {
     const cfg = CUSTOMER_BELL[kind];
     if (!cfg || !enquiry?.ticketNo || enquiry.status === "spam") return;
@@ -223,7 +223,11 @@ const notifyCustomer = async (enquiry, kind, body = "") => {
       type: cfg.type,
       title: cfg.title(ticketText(enquiry.ticketNo)),
       body: text ? (text.length > 160 ? `${text.slice(0, 157)}…` : text) : cfg.body,
-      metadata: { enquiryTicket: enquiry.ticketNo, link: `/my-enquiries/${enquiry.ticketNo}` },
+      metadata: {
+        enquiryTicket: enquiry.ticketNo,
+        link: `/my-enquiries/${enquiry.ticketNo}`,
+        ...(whatsappAlreadySent ? { whatsappAlreadySent: true } : {}),
+      },
     });
   } catch (err) {
     console.error("[ENQUIRY CUSTOMER NOTIFY ERROR]:", err.message);
