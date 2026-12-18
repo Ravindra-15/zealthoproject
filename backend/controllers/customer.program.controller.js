@@ -9,6 +9,7 @@ const { resolveCustomerCurrency } = require("../utils/resolveCustomerCurrency.ut
 const paypal = require("../utils/paypal.util");
 const PaymentTransaction = require("../models/PaymentTransaction");
 const { PAYMENT_MODE } = require("../services/payment.service");
+const { endTrialForPurchase } = require("../services/customer.freeTrial.service");
 const {
   completeCheckout,
   refundTransaction,
@@ -271,9 +272,13 @@ const subscribeToProgram = async (req, res) => {
 
     // 🔁 Check for an existing active subscription — if found, STACK the new plan
     // so it begins after the current one ends (instead of blocking the purchase).
+    // 🆓 A free trial is NOT stacked onto: buying during a trial ends the
+    // trial at once and the plan starts now (client, 17 Dec) — so only a
+    // PAID plan counts as "existing" here.
     const existingQuery = {
       programId,
       status: "active",
+      isTrial: { $ne: true },
       endDate: { $gt: new Date() },
     };
     if (customerId) existingQuery.customer = customerId;
@@ -281,17 +286,7 @@ const subscribeToProgram = async (req, res) => {
 
     const existingSubscription = await ProgramSubscription.findOne(
       existingQuery
-    );
-
-    // 🆓 A free trial can't be "stacked onto" like a real renewal — per the
-    // client spec, purchasing while on an active trial is blocked outright.
-    // The user has to let the trial run its course (or it expires) before
-    // buying — the trial itself doesn't carry any paid entitlement to stack.
-    if (existingSubscription?.isTrial) {
-      return res.status(400).json({
-        message: "You're currently on a free trial. You can purchase a plan once your trial ends.",
-      });
-    }
+    ).sort({ endDate: -1 });
 
     let amount;
     let resolvedTenure;
@@ -403,6 +398,9 @@ const subscribeToProgram = async (req, res) => {
     });
 
     // (isQueuedRenewal is derived; startDate in the future means it hasn't begun yet)
+
+    // 🆓 bought during a free trial → the trial ends now (the plan already starts now)
+    if (customerId) await endTrialForPurchase(customerId, programId);
 
     // 🎁 Referral reward — if THIS buyer was referred, reward their referrer (first paid plan only)
     if (customerId) {
@@ -562,18 +560,8 @@ const createProgramPaypalOrder = async (req, res) => {
       return res.status(400).json({ success: false, message: "Valid returnUrl and cancelUrl are required." });
     }
 
-    const existingSubscription = await ProgramSubscription.findOne({
-      programId,
-      status: "active",
-      endDate: { $gt: new Date() },
-      ...(customerId ? { customer: customerId } : { doctor: doctorId }),
-    });
-    if (existingSubscription?.isTrial) {
-      return res.status(400).json({
-        success: false,
-        message: "You're currently on a free trial. You can purchase a plan once your trial ends.",
-      });
-    }
+    // 🆓 buying during a free trial is allowed — the trial ends once payment
+    // is captured (finalizeSubscriptionTx)
 
     const pricing = await resolveSubscriptionPricing({ programId, tenure, weeks, userId: customerId || doctorId });
     if (pricing.error) {
@@ -663,18 +651,14 @@ const finalizeSubscriptionTx = async (tx) => {
   const customerId = tx.customer || null;
   const doctorId = tx.doctor || null;
 
+  // only a PAID plan is stacked onto; a running free trial is ended below
   const existingSubscription = await ProgramSubscription.findOne({
     programId,
     status: "active",
+    isTrial: { $ne: true },
     endDate: { $gt: new Date() },
     ...(customerId ? { customer: customerId } : { doctor: doctorId }),
-  });
-  if (existingSubscription?.isTrial) {
-    return refundTransaction(
-      tx,
-      "You're currently on a free trial, so a plan can't be purchased until it ends."
-    );
-  }
+  }).sort({ endDate: -1 });
 
   const pricing = await resolveSubscriptionPricing({ programId, tenure, weeks });
   if (pricing.error) {
@@ -725,6 +709,15 @@ const finalizeSubscriptionTx = async (tx) => {
       }
     }
     throw err; // leaves tx "captured" — safe to retry / recovered by the background job
+  }
+
+  // 🆓 bought during a free trial → end the trial now; the plan starts now
+  if (customerId) {
+    try {
+      await endTrialForPurchase(customerId, programId);
+    } catch (err) {
+      console.error("[PAYPAL SUB] ending trial failed:", err.message); // paid plan still stands
+    }
   }
 
   const startsLater = startDate.getTime() > Date.now() + 60 * 1000;

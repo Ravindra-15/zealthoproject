@@ -25,3 +25,14 @@ export const rejectTrialRequest = async (requestId, reason = "") => {
   const response = await adminApi.post(`/admin/trial-requests/${requestId}/reject`, { reason });
   return response.data;
 };
+
+// ⚙️ trial settings — anyone can view, only the super admin can save
+export const fetchTrialSettings = async () => {
+  const response = await adminApi.get("/admin/trial-requests/settings");
+  return response.data.data.settings; // { enabled, durationDays, cooldownMonths, updatedAt }
+};
+
+export const saveTrialSettings = async (settings) => {
+  const response = await adminApi.put("/admin/trial-requests/settings", settings);
+  return response.data.data.settings;
+};

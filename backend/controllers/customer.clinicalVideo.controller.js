@@ -24,7 +24,9 @@ const getActiveSubscription = async (userId, programId) => {
     status: "active",
     endDate: { $gt: new Date() },
     $or: [{ customer: userId }, { doctor: userId }],
-  }).lean();
+  })
+    .sort({ isTrial: 1 }) // a paid plan wins over a trial (the trial is ended on purchase anyway)
+    .lean();
 };
 
 // ============================================
@@ -137,7 +139,9 @@ const getCurrentVideo = async (req, res) => {
       .populate("video")
       .lean();
 
-    if (completedToday && completedToday.video) {
+    // only a video from the user's CURRENT pool counts — someone who bought a
+    // plan during their trial gets their first regular video the same day
+    if (completedToday && completedToday.video && !!completedToday.video.isFreeTrial === !!activeSub.isTrial) {
       return res.status(200).json({
         success: true,
         data: {

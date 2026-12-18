@@ -21,8 +21,10 @@ import {
   ReferenceLine,
 } from "recharts";
 import { fetchPatientProgress } from "../../../services/doctorAppointmentService";
+import ProgressPeriodView from "./components/progress/ProgressPeriodView";
 
 const BLOCK_COLORS = { green: "#22C55E", red: "#EF4444", gray: "#E5E7EB" };
+const CHART_ACCENT = "#4F46E5"; // doctor panel indigo
 
 const fmtShort = (iso) =>
   new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -55,24 +57,11 @@ const StatsGrid = ({ stats, small = false }) => (
   </div>
 );
 
-// 🗓️ Day blocks + metrics for one period
-const PeriodBody = ({ days = [], habitStats = [] }) => (
+// 🗓️ Same view the patient sees: Weekly (7-day pages) / Monthly (whole
+// month in one chart + day-by-day table), then the period's averages
+const PeriodBody = ({ days = [], monthDays, habitStats = [], chart }) => (
   <div className="px-4 sm:px-5 pb-5">
-    <div className="grid grid-cols-7 sm:grid-cols-10 gap-1.5 sm:gap-2 mb-4">
-      {days.map((day) => (
-        <div
-          key={day.dayNumber}
-          title={day.date}
-          className="aspect-square rounded-md sm:rounded-lg flex items-center justify-center text-[10px] sm:text-xs font-semibold"
-          style={{
-            backgroundColor: BLOCK_COLORS[day.color] || BLOCK_COLORS.gray,
-            color: day.color === "gray" ? "#9CA3AF" : "#FFFFFF",
-          }}
-        >
-          {day.dayNumber}
-        </div>
-      ))}
-    </div>
+    <ProgressPeriodView days={days} monthDays={monthDays} {...chart} />
     {habitStats.length > 0 && <StatsGrid stats={habitStats} small />}
   </div>
 );
@@ -86,6 +75,8 @@ export default function PatientProgress() {
   const [habitId, setHabitId] = useState(null);
   const [openPeriod, setOpenPeriod] = useState(null);
   const [openWeek, setOpenWeek] = useState(null);
+  const [chartTab, setChartTab] = useState("overall");
+  const [chartView, setChartView] = useState("month");
 
   useEffect(() => {
     let active = true;
@@ -118,6 +109,7 @@ export default function PatientProgress() {
 
   const report = data?.report;
   const habits = report?.habits || [];
+  const chart = { habits, tab: chartTab, onTab: setChartTab, accent: CHART_ACCENT, view: chartView, onView: setChartView };
   const periodType = report?.periodType || "month";
   const months = useMemo(() => [...(report?.months || [])].reverse(), [report]);
   const selected = habits.find((h) => String(h.habitId) === String(habitId)) || null;
@@ -277,7 +269,7 @@ export default function PatientProgress() {
                         <ChevronDown size={18} className={`text-gray-400 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                       </button>
 
-                      {isOpen && periodType === "month" && <PeriodBody days={group.days} habitStats={group.habitStats} />}
+                      {isOpen && periodType === "month" && <PeriodBody days={group.days} monthDays={group.days} habitStats={group.habitStats} chart={chart} />}
 
                       {isOpen && periodType === "week" && (
                         <div className="px-4 sm:px-5 pb-5 space-y-2.5">
@@ -302,7 +294,12 @@ export default function PatientProgress() {
                                 </button>
                                 {weekOpen && (
                                   <div className="bg-white pt-4">
-                                    <PeriodBody days={week.days} habitStats={week.habitStats} />
+                                    <PeriodBody
+                                      days={week.days}
+                                      monthDays={(group.weeks || []).flatMap((w) => w.days || [])}
+                                      habitStats={week.habitStats}
+                                      chart={chart}
+                                    />
                                   </div>
                                 )}
                               </div>

@@ -15,6 +15,8 @@ import toast from "react-hot-toast";
 import AdminPageHeader from "../../../components/admin/common/AdminPageHeader";
 import ModalShell from "../PortalUsers/components/ModalShell";
 import { useSelectedProgram } from "../../../context/SelectedProgramContext";
+import { useAdminAuth } from "../../../context/AdminAuthContext";
+import TrialSettingsCard from "./TrialSettingsCard";
 import { formatUtcDateTime12h } from "../../../utils/time";
 import {
   fetchTrialRequests,
@@ -44,6 +46,10 @@ const StatusPill = ({ status }) => {
 };
 
 const TrialApprovals = () => {
+  // ⚙️ trial settings (super admin edits) — length shown in the approve popup
+  const { isSuperAdmin } = useAdminAuth();
+  const [trialDays, setTrialDays] = useState(14);
+  const handleSettingsLoaded = useCallback((s) => setTrialDays(s?.durationDays || 14), []);
   const { selectedProgram } = useSelectedProgram();
   const isYogaT20 = selectedProgram.id === "yogat20";
 
@@ -144,6 +150,8 @@ const TrialApprovals = () => {
         title="Trial Approvals"
         subtitle="Approve or reject free YogaT20 trial requests"
       />
+
+      <TrialSettingsCard canEdit={!!isSuperAdmin} onLoaded={handleSettingsLoaded} />
 
       {/* Status filter chips */}
       <div className="flex items-center gap-1 p-1 bg-gray-100 rounded-xl w-fit">
@@ -265,7 +273,7 @@ const TrialApprovals = () => {
             <span className="font-semibold text-gray-700">
               {approveTarget?.user?.fullName || approveTarget?.user?.nickName || "This customer"}
             </span>{" "}
-            will get instant access to the YogaT20 dashboard for 14 days.
+            will get instant access to the YogaT20 trial for {trialDays} day{trialDays === 1 ? "" : "s"}.
           </p>
         </div>
         <div className="px-6 pb-6 flex flex-col-reverse sm:flex-row gap-2.5 sm:justify-center">
