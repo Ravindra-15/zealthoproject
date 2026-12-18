@@ -94,6 +94,25 @@ const programSubscriptionSchema = new mongoose.Schema(
       index: true,
     },
 
+    // 🛒 Trial ended early because the user bought a plan (the plan starts then)
+    trialEndedByPurchaseAt: {
+      type: Date,
+      default: null,
+    },
+
+    // 🔔 Trial messages already sent for this trial (reminder.service →
+    // sendTrialNotifications): "day3", "day7", "last_day", "ended", "eligible_again"
+    trialNotices: {
+      type: [String],
+      default: [],
+    },
+
+    // 🔔 Last day (YYYY-MM-DD in the user's zone) the daily in-app trial nudge went out
+    lastTrialNudgeOn: {
+      type: String,
+      default: null,
+    },
+
     // 🌍 Customer's display currency, resolved from their profile country
     // at purchase time.
     currency: {

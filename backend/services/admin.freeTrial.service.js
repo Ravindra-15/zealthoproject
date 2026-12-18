@@ -11,7 +11,7 @@ const Notification = require("../models/Notification");
 const {
   TRIAL_PROGRAM_ID,
   TRIAL_PROGRAM_NAME,
-  TRIAL_DURATION_DAYS,
+  computeTrialState,
 } = require("./customer.freeTrial.service");
 
 // ============================================
@@ -64,36 +64,63 @@ const approveRequest = async (requestId, adminId) => {
     return { error: { status: 400, message: `This request is already ${request.status}` } };
   }
 
+  // 🔁 Re-check now: the user may have bought a plan, or got another trial,
+  // since asking. Trials switched off after the request was made still
+  // allow the admin to approve requests already waiting.
+  const state = await computeTrialState(request.user, { skipPending: true });
+  const ADMIN_BLOCK = {
+    active_trial: "this user is already on a free trial.",
+    has_active_plan: "this user already has an active plan.",
+    trial_expired: `this user's next free trial is allowed from ${state.nextEligibleAt ? new Date(state.nextEligibleAt).toDateString() : "later"}.`,
+  };
+  if (ADMIN_BLOCK[state.state]) {
+    return { error: { status: 400, message: `Can't approve — ${ADMIN_BLOCK[state.state]}` } };
+  }
+
+  // 🔒 claim the request first so a double-click can't create two trials
+  const claimed = await FreeTrialRequest.findOneAndUpdate(
+    { _id: request._id, status: "pending" },
+    { $set: { status: "approved", decidedAt: new Date(), decidedBy: adminId } },
+    { returnDocument: "after" }
+  );
+  if (!claimed) return { error: { status: 400, message: "This request was just decided by someone else" } };
+
+  const TRIAL_DURATION_DAYS = state.durationDays;
   const startDate = new Date();
-  const endDate = new Date(startDate);
-  endDate.setDate(endDate.getDate() + TRIAL_DURATION_DAYS);
+  const endDate = new Date(startDate.getTime() + TRIAL_DURATION_DAYS * 24 * 60 * 60 * 1000);
 
   // 🆓 The access grant — isTrial:true, amount 0. No generateFreeConsultCards
   // call here (deliberate): a trial has no free-consult entitlement, and
   // the dashboard already shows "Purchase a plan to unlock free doctor
   // consultations" for a 0-card user, so this is correct with zero extra work.
-  const subscription = await ProgramSubscription.create({
-    customer: request.user,
-    purchasedByRole: "customer",
-    programId: TRIAL_PROGRAM_ID,
-    programName: TRIAL_PROGRAM_NAME,
-    tenure: `${TRIAL_DURATION_DAYS} Days (Free Trial)`,
-    pricingType: "fixed",
-    amount: 0,
-    isTrial: true,
-    paymentStatus: "paid",
-    paymentProvider: "manual",
-    transactionId: "TRIAL_" + Date.now(),
-    status: "active",
-    startDate,
-    endDate,
-  });
+  let subscription;
+  try {
+    subscription = await ProgramSubscription.create({
+      customer: request.user,
+      purchasedByRole: "customer",
+      programId: TRIAL_PROGRAM_ID,
+      programName: TRIAL_PROGRAM_NAME,
+      tenure: `${TRIAL_DURATION_DAYS} Days (Free Trial)`,
+      pricingType: "fixed",
+      amount: 0,
+      isTrial: true,
+      paymentStatus: "paid",
+      paymentProvider: "manual",
+      transactionId: `TRIAL_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      status: "active",
+      startDate,
+      endDate,
+    });
+  } catch (err) {
+    // ↩️ put the request back so the admin can try again
+    await FreeTrialRequest.updateOne({ _id: request._id }, { $set: { status: "pending", decidedAt: null, decidedBy: null } }).catch(() => {});
+    throw err;
+  }
 
-  request.status = "approved";
-  request.decidedAt = new Date();
-  request.decidedBy = adminId;
+  claimed.subscription = subscription._id;
+  await claimed.save();
+  request.status = claimed.status;
   request.subscription = subscription._id;
-  await request.save();
 
   const user = await User.findById(request.user).select("fullName nickName email").lean();
 
@@ -102,7 +129,7 @@ const approveRequest = async (requestId, adminId) => {
       userId: request.user,
       type: "general",
       title: "Free Trial Approved! 🎉",
-      body: `Your 14-day free YogaT20 trial is now active. Enjoy full access to the dashboard!`,
+      body: `Your ${TRIAL_DURATION_DAYS}-day free YogaT20 trial is now active. Enjoy your trial videos on the dashboard!`,
       metadata: { link: "/programs/yogat20/dashboard" },
     });
   } catch (err) {}
