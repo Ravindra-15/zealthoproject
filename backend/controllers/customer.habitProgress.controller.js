@@ -170,6 +170,27 @@ const saveHabitProgress = async (req, res) => {
             });
         }
 
+        // 🆓 Progress tracking is a plan feature — a free-trial user can't log
+        // (the app shows them an upgrade screen instead)
+        const now = new Date();
+        const paidPlan = await ProgramSubscription.exists({
+            programId: habit.programId,
+            isTrial: { $ne: true },
+            status: "active",
+            endDate: { $gt: now },
+            $and: [
+                { $or: [{ customer: userId }, { doctor: userId }] },
+                { $or: [{ startDate: { $lte: now } }, { startDate: null }] },
+            ],
+        });
+        if (!paidPlan) {
+            return res.status(403).json({
+                success: false,
+                code: "TRIAL_LOCKED",
+                message: "Progress tracking is available once you purchase a plan.",
+            });
+        }
+
         // 💾 Upsert — one log per user/habit/day, re-logging updates the value
         const todayUTC = getTodayUTC();
         const progress = await UserHabitProgress.findOneAndUpdate(

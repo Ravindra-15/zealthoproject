@@ -42,9 +42,11 @@ const userVideoProgressSchema = new mongoose.Schema(
     },
 
     // 🧘 Denormalized so we don't need to populate video for queue progression
+    // YogaT20 types are admin-managed (models/YogaType) — checked in the
+    // controllers; here only the key shape is enforced
     yogaType: {
       type: String,
-      enum: ["normal_yoga", "chair_yoga", "high_intensity"],
+      match: /^[a-z0-9_]{2,40}$/,
       required: true,
       index: true,
     },

@@ -10,7 +10,7 @@
  */
 
 import React, { useEffect, useState, useCallback } from "react";
-import { Video } from "lucide-react";
+import { Video, Settings2 } from "lucide-react";
 import toast from "react-hot-toast";
 
 import AdminPageHeader from "../../../components/admin/common/AdminPageHeader";
@@ -25,6 +25,8 @@ import {
 
 import VideoUploadForm from "./components/VideoUploadForm";
 import VideosList from "./components/VideosList";
+import YogaTypeManager from "./components/YogaTypeManager";
+import { listYogaTypes } from "../../../services/adminYogaTypeService";
 import { confirmDialog } from "../../../utils/confirmDialog";
 
 // 🗓️ Programs that use a single video stream (no yoga type)
@@ -45,6 +47,10 @@ const YOGA_TYPE_LABELS = {
 const yogaTypesFor = (programId) =>
   YOGA_TYPES.map((t) => ({ ...t, ...(YOGA_TYPE_LABELS[programId]?.[t.id] || {}) }));
 
+// 🧘 YogaT20's yoga types are managed by the super admin (Manage Yoga Types)
+const MANAGED_TYPE_PROGRAMS = ["yogat20"];
+const TYPE_COLORS = ["bg-indigo-500", "bg-orange-500", "bg-red-500", "bg-emerald-500", "bg-sky-500", "bg-pink-500", "bg-amber-500", "bg-violet-500"];
+
 const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
   const { selectedProgramId, selectedProgram } = useSelectedProgram();
   // 🛡️ Only the super admin can delete videos
@@ -60,8 +66,34 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
   const [loadingList, setLoadingList] = useState(false);
   const [editingVideo, setEditingVideo] = useState(null);
 
-  // The yoga type actually used for queries (weekly = always normal_yoga)
-  const effectiveYogaType = isWeekly ? "normal_yoga" : selectedYogaType;
+
+  // 🧘 managed yoga types (YogaT20) — includes hidden ones, with video counts
+  const isManagedTypes = MANAGED_TYPE_PROGRAMS.includes(selectedProgramId);
+  const [typesState, setTypesState] = useState({ programId: null, types: null });
+  const [showTypeManager, setShowTypeManager] = useState(false);
+  const [typesVersion, setTypesVersion] = useState(0); // +1 → reload (after edits / uploads)
+  const loadTypes = useCallback(() => setTypesVersion((v) => v + 1), []);
+  // only the loaded list for THIS program counts
+  const managedTypes = isManagedTypes && typesState.programId === selectedProgramId ? typesState.types : null;
+  useEffect(() => {
+    if (!isManagedTypes) return undefined;
+    let alive = true;
+    listYogaTypes(selectedProgramId)
+      .then((types) => alive && setTypesState({ programId: selectedProgramId, types }))
+      .catch((err) => alive && toast.error(err?.response?.data?.message || "Failed to load yoga types"));
+    return () => {
+      alive = false;
+    };
+  }, [isManagedTypes, selectedProgramId, typesVersion]);
+
+  // The yoga type actually used for queries (weekly = always normal_yoga).
+  // A type that was just deleted falls back to the first one.
+  const managedKeys = managedTypes?.length ? managedTypes.map((t) => t.key) : null;
+  const effectiveYogaType = isWeekly
+    ? "normal_yoga"
+    : managedKeys && !managedKeys.includes(selectedYogaType)
+      ? managedKeys[0]
+      : selectedYogaType;
 
   // ✋ switching tab / program / trial mode cancels an open edit
   useEffect(() => {
@@ -105,6 +137,7 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
       });
       toast.success("Video uploaded successfully");
       loadVideos();
+      loadTypes(); // refresh per-type video counts
       return true;
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to upload video");
@@ -126,6 +159,7 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
       await deleteVideo(video._id);
       toast.success("Video deleted");
       loadVideos();
+      loadTypes();
     } catch (err) {
       toast.error(err?.response?.data?.message || "Failed to delete video");
     }
@@ -195,9 +229,18 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
     );
   }
 
-  const programYogaTypes = yogaTypesFor(selectedProgramId);
+  const programYogaTypes =
+    isManagedTypes && managedTypes?.length
+      ? managedTypes.map((t, i) => ({
+          id: t.key,
+          label: t.label,
+          shortLabel: t.label,
+          color: TYPE_COLORS[i % TYPE_COLORS.length],
+          hidden: !t.isActive,
+        }))
+      : yogaTypesFor(selectedProgramId);
   const currentYogaType =
-    programYogaTypes.find((t) => t.id === selectedYogaType) || programYogaTypes[0];
+    programYogaTypes.find((t) => t.id === effectiveYogaType) || programYogaTypes[0];
 
     
 
@@ -232,12 +275,24 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
       {/* ============================================ */}
       {!isWeekly && (
         <div className="bg-white rounded-2xl border border-gray-100 shadow-[0_1px_3px_rgba(16,24,40,0.04)] p-4 sm:p-5">
-          <label className="text-xs font-semibold text-gray-600 mb-3 block">
-            Yoga Type
-          </label>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <label className="text-xs font-semibold text-gray-600 block">
+              Yoga Type
+            </label>
+            {isManagedTypes && isSuperAdmin && !isFreeTrialMode && managedTypes && (
+              <button
+                type="button"
+                onClick={() => setShowTypeManager(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+              >
+                <Settings2 size={14} />
+                Manage Yoga Types
+              </button>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2.5">
             {programYogaTypes.map((t) => {
-              const isActive = selectedYogaType === t.id;
+              const isActive = effectiveYogaType === t.id;
               return (
                 <button
                   key={t.id}
@@ -255,6 +310,11 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
                     }`}
                   />
                   {t.label}
+                  {t.hidden && (
+                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${isActive ? "bg-white/20" : "bg-gray-100 text-gray-500"}`}>
+                      Hidden
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -288,6 +348,15 @@ const ClinicalVideoCMS = ({ isFreeTrialMode = false }) => {
         onDelete={isSuperAdmin ? handleDelete : undefined}
         onEdit={handleEdit}
       />
+
+      {showTypeManager && managedTypes && (
+        <YogaTypeManager
+          programId={selectedProgramId}
+          types={managedTypes}
+          onClose={() => setShowTypeManager(false)}
+          onChanged={loadTypes}
+        />
+      )}
     </div>
   );
 };

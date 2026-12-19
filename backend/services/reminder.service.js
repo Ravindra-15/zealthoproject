@@ -27,6 +27,7 @@ const { sendHabitReminders } = require("./habitNotification.service");
 const { purgeExpired } = require("./userTrash.service");
 const { retryPendingMeetingLinks } = require("./meetingLink.service");
 const { autoCompleteFinishedAppointments } = require("./appointmentAutoComplete.service");
+const { sendTrialNotifications } = require("./trialNotification.service");
 const { sendWhatsApp } = require("./whatsapp.service");
 const { customerWhatsAppTo } = require("../utils/whatsappRecipient");
 const { formatInZone, DEFAULT_TIMEZONE } = require("../utils/timezone");
@@ -526,7 +527,14 @@ const startReminderCron = () => {
         await send24hReminders();
         await send1hReminders();
         await sendPlanExpiryReminders();
-        await sendTrialExpiryReminders();
+        // 🆓 free-trial nudges, key-day reminders, trial ended / available
+        // again (replaces the old last-3-days sendTrialExpiryReminders)
+        try {
+            const t = await sendTrialNotifications();
+            if (t.running || t.ended || t.eligible) console.log(`[TRIAL NOTIFY] running:${t.running} ended:${t.ended} eligible:${t.eligible}`);
+        } catch (err) {
+            console.error("[TRIAL NOTIFY ERROR]:", err.message);
+        }
         await sendProgressReportExports();
         await sendBirthdayWishes();
         await processFreeConsultCards();

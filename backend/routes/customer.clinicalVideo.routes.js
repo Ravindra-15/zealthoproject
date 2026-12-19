@@ -13,6 +13,7 @@ const rateLimit = require("express-rate-limit");
 const {
   getCurrentVideo,
   markComplete,
+  getYogaTypes,
 } = require("../controllers/customer.clinicalVideo.controller");
 
 const { protect } = require("../middleware/auth.middleware");
@@ -38,6 +39,10 @@ router.use(videoLimiter);
 // 🎬 GET current video for queue
 // GET /api/customer/clinical-videos/current?programId=yogat20&yogaType=normal_yoga
 router.get("/current", getCurrentVideo);
+
+// 🧘 visible yoga types for a program (YogaT20: admin-managed)
+// GET /api/customer/clinical-videos/yoga-types?programId=yogat20
+router.get("/yoga-types", getYogaTypes);
 
 // ✅ Mark video complete
 // POST /api/customer/clinical-videos/:videoId/complete

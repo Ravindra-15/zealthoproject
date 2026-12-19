@@ -147,7 +147,8 @@ const ProfileStepTwo = () => {
     const error = validateProfileStep2(payload);
     if (error) return toast.error(error);
 
-    const pinError = pincodeSubmitError(country?.code, pincode, pinStatus);
+    // 📮 optional (client, 17 Dec) — only checked when something is typed
+    const pinError = pincode.trim() ? pincodeSubmitError(country?.code, pincode, pinStatus) : null;
     if (pinError) return toast.error(pinError);
 
     try {
@@ -297,7 +298,8 @@ const ProfileStepTwo = () => {
               )}
 
               <PincodeField
-                label={`Enter your ${postalLabel(country?.code)}`}
+                label={`Enter your ${postalLabel(country?.code)} (optional)`}
+                required={false}
                 value={pincode}
                 onChange={setPincode}
                 countryIso={country?.code}

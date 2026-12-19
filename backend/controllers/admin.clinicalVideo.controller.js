@@ -18,7 +18,25 @@ const path = require("path");
 const ClinicalVideo = require("../models/ClinicalVideo");
 
 const ALLOWED_PROGRAMS = ["yogat20", "diabmukt", "mommyfit", "slimfitter"];
-const ALLOWED_YOGA_TYPES = ["normal_yoga", "chair_yoga", "high_intensity"];
+// 🧘 yoga types: YogaT20's are admin-managed (services/yogaType.service)
+const { isValidType } = require("../services/yogaType.service");
+const { isValidTime, isValidDate } = require("../utils/videoSchedule");
+
+// ⏰ publish time ("HH:MM", users' local) + optional date ("YYYY-MM-DD").
+// Returns { time, date } (undefined = not sent) or { error }.
+const parseSchedule = ({ publishTime, publishDate }) => {
+  const out = {};
+  if (publishTime !== undefined) {
+    if (!isValidTime(String(publishTime))) return { error: "Publish time must be HH:MM (24-hour)" };
+    out.time = String(publishTime);
+  }
+  if (publishDate !== undefined) {
+    if (publishDate === null || publishDate === "" || publishDate === "null") out.date = null;
+    else if (!isValidDate(String(publishDate))) return { error: "Publish date must be a real date (YYYY-MM-DD)" };
+    else out.date = String(publishDate);
+  }
+  return out;
+};
 
 // ============================================
 // 🧰 HELPERS
@@ -98,7 +116,7 @@ const listVideos = async (req, res) => {
     };
 
     if (yogaType) {
-      if (!ALLOWED_YOGA_TYPES.includes(yogaType)) {
+      if (!(await isValidType(programId, yogaType, { allowHidden: true }))) {
         return res.status(400).json({
           success: false,
           message: "Invalid yoga type",
@@ -137,8 +155,9 @@ const createVideo = async (req, res) => {
       scheduledDate,
       publishAt,
       displayOrder,
-      duration,
       isFreeTrial,
+      publishTime,
+      publishDate,
     } = req.body;
 
     // 🛡️ Validate program
@@ -150,8 +169,8 @@ const createVideo = async (req, res) => {
       });
     }
 
-    // 🛡️ Validate yoga type
-    if (!yogaType || !ALLOWED_YOGA_TYPES.includes(yogaType)) {
+    // 🛡️ Validate yoga type (hidden types allowed — admin can prepare videos)
+    if (!yogaType || !(await isValidType(programId, yogaType, { allowHidden: true }))) {
       if (req.file) deleteThumbnailFile(buildThumbnailUrl(req.file));
       return res.status(400).json({
         success: false,
@@ -183,9 +202,13 @@ const createVideo = async (req, res) => {
     //    Store the YouTube thumbnail URL so any old reader still works.
     const derivedThumb = `https://img.youtube.com/vi/${youtubeVideoId}/hqdefault.jpg`;
 
-    // ⏰ Optional publishAt (precise UTC instant). Sent by the new picker.
+    // ⏰ Publish time (default 04:00, users' local) + optional date.
+    const schedule = parseSchedule({ publishTime, publishDate });
+    if (schedule.error) return res.status(400).json({ success: false, message: schedule.error });
+
+    // legacy UTC instant — only when an older client still sends it
     let parsedPublishAt = null;
-    if (publishAt && publishAt !== "null" && publishAt !== "") {
+    if (publishTime === undefined && publishDate === undefined && publishAt && publishAt !== "null" && publishAt !== "") {
       const p = new Date(publishAt);
       if (isNaN(p.getTime())) {
         return res.status(400).json({
@@ -204,8 +227,9 @@ const createVideo = async (req, res) => {
       youtubeVideoId,
       thumbnailUrl: derivedThumb,
       publishAt: parsedPublishAt,
+      publishTime: schedule.time || "04:00",
+      publishDate: schedule.date || null,
       displayOrder: displayOrder ? Number(displayOrder) : 99,
-      duration: (duration || "").trim(),
       isFreeTrial: isFreeTrial === true || isFreeTrial === "true",
     });
 
@@ -237,8 +261,9 @@ const updateVideo = async (req, res) => {
       scheduledDate,
       publishAt,
       displayOrder,
-      duration,
       isActive,
+      publishTime,
+      publishDate,
     } = req.body;
 
     const video = await ClinicalVideo.findById(id);
@@ -252,7 +277,7 @@ const updateVideo = async (req, res) => {
 
     // 🛡️ Partial updates — only apply provided fields
     if (yogaType !== undefined) {
-      if (!ALLOWED_YOGA_TYPES.includes(yogaType)) {
+      if (!(await isValidType(video.programId, yogaType, { allowHidden: true }))) {
         if (req.file) deleteThumbnailFile(buildThumbnailUrl(req.file));
         return res.status(400).json({
           success: false,
@@ -308,12 +333,19 @@ const updateVideo = async (req, res) => {
       if (!isNaN(n) && n >= 1) video.displayOrder = n;
     }
 
-    if (duration !== undefined) {
-      video.duration = String(duration).trim();
+    // ⏰ new-style schedule replaces the legacy instant / calendar day
+    const schedule = parseSchedule({ publishTime, publishDate });
+    if (schedule.error) return res.status(400).json({ success: false, message: schedule.error });
+    if (schedule.time !== undefined) video.publishTime = schedule.time;
+    if (schedule.date !== undefined) video.publishDate = schedule.date;
+    if (schedule.time !== undefined || schedule.date !== undefined) {
+      video.publishAt = null;
+      video.scheduledDate = null;
     }
 
     if (isActive !== undefined) {
-      video.isActive = Boolean(isActive);
+      // multipart / JSON both: "false" must mean false
+      video.isActive = isActive === true || isActive === "true";
     }
 
     // 🖼️ New thumbnail uploaded? Replace old one.

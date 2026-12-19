@@ -509,6 +509,40 @@ const sendTrialExpiryReminder = async ({ to, recipientName, daysLeft }) => {
 };
 
 // ============================================
+// 🆓 FREE TRIAL MESSAGE (YogaT20) — trial reminders, trial ended, trial
+// available again (trialNotification.service). Plain text in, escaped here.
+// Returns true/false — never throws.
+// ============================================
+const sendTrialMessageEmail = async ({ to, recipientName, subject, heading, lines = [], ctaUrl = "", ctaLabel = "View Plans" }) => {
+  if (!to) return false;
+  const safeUrl = safeMeetingLink(ctaUrl); // plain http(s) only
+  try {
+    await transporter.sendMail({
+      from: `"Zealtho" <${process.env.EMAIL_USER}>`,
+      to,
+      subject,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #f97316;">${escapeHtml(heading)}</h2>
+          <p>Hi ${escapeHtml(recipientName || "there")},</p>
+          ${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join("")}
+          ${
+            safeUrl
+              ? `<p style="margin: 24px 0;"><a href="${escapeHtml(safeUrl)}" style="display: inline-block; background: #f97316; color: #ffffff; text-decoration: none; padding: 11px 24px; border-radius: 999px; font-weight: bold; font-size: 14px;">${escapeHtml(ctaLabel)}</a></p>`
+              : ""
+          }
+          <p style="color: #6b7280; font-size: 12px; margin-top: 30px;">— The Zealtho Team</p>
+        </div>
+      `,
+    });
+    return true;
+  } catch (error) {
+    console.error("Trial Message Email Error:", error.message);
+    return false;
+  }
+};
+
+// ============================================
 // 🎉 FREE TRIAL APPROVED (YogaT20)
 // ============================================
 const sendTrialApprovedEmail = async ({ to, recipientName, daysCount = 14 }) => {
@@ -751,3 +785,4 @@ module.exports.sendBroadcastMessageEmail = sendBroadcastMessageEmail;
 module.exports.sendTrialApprovedEmail = sendTrialApprovedEmail;
 module.exports.sendTrialRejectedEmail = sendTrialRejectedEmail;
 module.exports.sendTrialExpiryReminder = sendTrialExpiryReminder;
+module.exports.sendTrialMessageEmail = sendTrialMessageEmail;

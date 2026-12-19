@@ -100,8 +100,19 @@ const bookingWindow = async (userId, now = new Date()) => {
     .lean();
   const usable = cards.filter((c) => c.status === "available" && new Date(c.validUntil) > now);
   const next = [...usable].sort((a, b) => new Date(a.validUntil) - new Date(b.validUntil))[0] || null;
+  // 🆓 on a free trial (and no paid plan) → the app hides Book Doctor /
+  // My Appointments and shows "available once you purchase a plan"
+  const onTrial = !w && !!(await ProgramSubscription.exists({
+    customer: userId,
+    programId: PROGRAM,
+    isTrial: true,
+    status: "active",
+    startDate: { $lte: now },
+    endDate: { $gt: now },
+  }));
   return {
     hasPlan: !!w,
+    onTrial,
     opensAt: w?.opensAt || null,
     closesAt: w?.closesAt || null,
     planStart: w?.planStart || null,

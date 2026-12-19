@@ -51,14 +51,13 @@ export const createVideo = async (payload) => {
     yogaType: payload.yogaType,
     title: payload.title,
     videoUrl: payload.videoUrl,
-    publishAt: payload.publishAt ?? null,
+    // 🌅 users' local time (default 04:00) + optional special date
+    publishTime: payload.publishTime || "04:00",
+    publishDate: payload.publishDate || null,
   };
 
   if (payload.displayOrder !== undefined && payload.displayOrder !== null) {
     body.displayOrder = payload.displayOrder;
-  }
-  if (payload.duration) {
-    body.duration = payload.duration;
   }
   if (payload.isFreeTrial) {
     body.isFreeTrial = true;
@@ -87,8 +86,8 @@ export const updateVideo = async (id, payload) => {
   if (payload.yogaType !== undefined) body.yogaType = payload.yogaType;
   if (payload.title !== undefined) body.title = payload.title;
   if (payload.videoUrl !== undefined) body.videoUrl = payload.videoUrl;
-  if (payload.publishAt !== undefined) body.publishAt = payload.publishAt; // ISO string or null
-  if (payload.duration !== undefined) body.duration = payload.duration;
+  if (payload.publishTime !== undefined) body.publishTime = payload.publishTime; // "HH:MM" users' local
+  if (payload.publishDate !== undefined) body.publishDate = payload.publishDate; // "YYYY-MM-DD" or null
   if (payload.displayOrder !== undefined) body.displayOrder = payload.displayOrder;
   if (payload.isActive !== undefined) body.isActive = payload.isActive;
 

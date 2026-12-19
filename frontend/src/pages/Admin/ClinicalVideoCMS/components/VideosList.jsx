@@ -42,6 +42,30 @@ const formatDate = (date) => {
   });
 };
 
+// 🌅 when a video goes live (times are in each user's own timezone)
+const scheduleOf = (video) => {
+  const time = video.publishTime || "04:00";
+  if (video.publishDate) {
+    const [y, m, d] = video.publishDate.split("-");
+    return { special: true, text: `${d}/${m}/${y} · ${time}` };
+  }
+  if (video.publishAt) return { special: true, text: `${formatDate(video.publishAt)} (older, fixed UTC)` };
+  if (video.scheduledDate) return { special: true, text: formatDate(video.scheduledDate) };
+  return { special: false, text: `Daily queue · from ${time}` };
+};
+
+const ScheduleBadge = ({ video, small = false }) => {
+  const s = scheduleOf(video);
+  return s.special ? (
+    <span className={`inline-flex items-center gap-1 rounded-md bg-orange-50 text-orange-700 font-semibold ${small ? "px-1.5 py-0.5 text-[10px]" : "px-2 py-0.5 text-xs"}`}>
+      <Calendar size={small ? 10 : 11} />
+      {s.text}
+    </span>
+  ) : (
+    <span className={`text-gray-500 ${small ? "text-[10px]" : "text-xs"}`}>{s.text}</span>
+  );
+};
+
 const VideosList = ({
   videos = [],
   loading = false,
@@ -77,12 +101,12 @@ const VideosList = ({
                 Video Details
               </th>
 
-              <th className="px-6 py-3 text-left text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                Time Line
+              <th className="px-6 py-3 text-left text-[11px] font-semibold text-gray-400 uppercase tracking-wider" title="In each user's own time">
+                Goes Live
               </th>
 
               <th className="px-6 py-3 text-left text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
-                Date
+                Added
               </th>
 
               <th className="px-6 py-3 text-left text-[11px] font-semibold text-gray-400 uppercase tracking-wider">
@@ -156,20 +180,11 @@ const VideosList = ({
                   </td>
 
                   <td className="px-6 py-4 text-sm text-gray-700">
-                    {video.duration || "—"}
+                    <ScheduleBadge video={video} />
                   </td>
 
-                  <td className="px-6 py-4 text-sm text-gray-700">
-                    {video.scheduledDate ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 text-xs font-semibold">
-                        <Calendar size={11} />
-                        {formatDate(video.scheduledDate)}
-                      </span>
-                    ) : (
-                      <span className="text-gray-400 text-xs">
-                        Queue · {formatDate(video.createdAt)}
-                      </span>
-                    )}
+                  <td className="px-6 py-4 text-xs text-gray-400">
+                    {formatDate(video.createdAt)}
                   </td>
 
                   <td className="px-6 py-4">
@@ -241,22 +256,8 @@ const VideosList = ({
                   </p>
 
                   <div className="flex items-center gap-2 mt-1 flex-wrap">
-                    {video.duration && (
-                      <span className="text-[11px] text-gray-500">
-                        {video.duration}
-                      </span>
-                    )}
-
-                    {video.scheduledDate ? (
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-orange-50 text-orange-700 text-[10px] font-semibold">
-                        <Calendar size={10} />
-                        {formatDate(video.scheduledDate)}
-                      </span>
-                    ) : (
-                      <span className="text-[10px] text-gray-400">
-                        Queue · {formatDate(video.createdAt)}
-                      </span>
-                    )}
+                    <ScheduleBadge video={video} small />
+                    <span className="text-[10px] text-gray-400">Added {formatDate(video.createdAt)}</span>
                   </div>
                 </div>
               </div>

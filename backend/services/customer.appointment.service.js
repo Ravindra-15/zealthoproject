@@ -1133,7 +1133,8 @@ const rescheduleByUser = async (userId, appointmentId, scheduledAt, reason) => {
       type: "appointment_rescheduled",
       title: "Appointment Rescheduled",
       body: `Your consultation with ${doctorForReschedule?.fullName || "your doctor"} has been moved to ${formatInZone(slotStart, userTimezone)}.`,
-      metadata: { appointmentId: appointment._id, doctorId: appointment.doctor },
+      // the meeting-link WhatsApp above already told them the new time
+      metadata: { appointmentId: appointment._id, doctorId: appointment.doctor, whatsappAlreadySent: !!linkForEmail },
     });
   } catch (err) { }
 

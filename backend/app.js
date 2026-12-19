@@ -202,6 +202,7 @@ app.use("/api/webhooks/enquiries", enquiryWebhookRoutes);
 app.use("/api/admin/financial-reports", adminFinancialReportRoutes);
 app.use("/api/admin/billing", adminBillingRoutes);
 app.use("/api/admin/clinical-videos", adminClinicalVideoRoutes);
+app.use("/api/admin/yoga-types", require("./routes/admin.yogaType.routes"));
 app.use("/api/admin/habit-configs", adminHabitConfigRoutes);
 app.use("/api/admin/body-profile-config", bodyProfileConfigRoutes.adminRouter);
 app.use("/api/admin/legal-content", legalContentRoutes.adminRouter);
