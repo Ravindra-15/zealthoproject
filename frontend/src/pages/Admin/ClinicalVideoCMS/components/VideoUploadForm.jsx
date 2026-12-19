@@ -3,8 +3,11 @@
  * ADMIN MODULE — Video Upload / Edit Form
  * ============================================
  * Create mode (default) OR edit mode when `editingVideo` is passed.
- * Schedule = date + alarm-style hour/minute wheels (UTC) → single UTC ISO
- * `publishAt`. No date → publishAt null → regular queue.
+ * Schedule = publish TIME (default 04:00) + optional DATE, both read in
+ * EACH USER's own timezone (backend utils/videoSchedule.js):
+ *   no date   → regular queue; users get it from the next publish time
+ *   with date → special video for that date, live from that local time
+ * (Older videos with a UTC `publishAt` still work; editing converts them.)
  * Thumbnail derived from the YouTube URL on the backend (no upload here).
  * ============================================
  */
@@ -16,8 +19,10 @@ import toast from "react-hot-toast";
 const initialForm = {
   title: "",
   videoUrl: "",
-  duration: "",
 };
+
+const DEFAULT_HOUR = 4; // 🌅 videos go live at 4:00 AM, users' local time
+const DEFAULT_MINUTE = 0;
 
 const pad2 = (n) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -127,8 +132,8 @@ const VideoUploadForm = ({
 
   const [form, setForm] = useState(initialForm);
   const [date, setDate] = useState(""); // yyyy-mm-dd (UTC)
-  const [hour, setHour] = useState(0);
-  const [minute, setMinute] = useState(0);
+  const [hour, setHour] = useState(DEFAULT_HOUR);
+  const [minute, setMinute] = useState(DEFAULT_MINUTE);
   const [submitting, setSubmitting] = useState(false);
 
   // 🔄 When an editingVideo is set, hydrate the form from it (UTC fields)
@@ -136,16 +141,21 @@ const VideoUploadForm = ({
     if (!editingVideo) {
       setForm(initialForm);
       setDate("");
-      setHour(0);
-      setMinute(0);
+      setHour(DEFAULT_HOUR);
+      setMinute(DEFAULT_MINUTE);
       return;
     }
     setForm({
       title: editingVideo.title || "",
       videoUrl: editingVideo.videoUrl || "",
-      duration: editingVideo.duration || "",
     });
-    if (editingVideo.publishAt) {
+    const [th, tm] = String(editingVideo.publishTime || "").split(":").map(Number);
+    if (editingVideo.publishDate || editingVideo.publishTime) {
+      setDate(editingVideo.publishDate || "");
+      setHour(Number.isInteger(th) ? th : DEFAULT_HOUR);
+      setMinute(Number.isInteger(tm) ? tm : DEFAULT_MINUTE);
+    } else if (editingVideo.publishAt) {
+      // older video with a fixed UTC instant — shown as that date/time
       const d = new Date(editingVideo.publishAt);
       setDate(
         `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
@@ -154,8 +164,8 @@ const VideoUploadForm = ({
       setMinute(d.getUTCMinutes());
     } else {
       setDate("");
-      setHour(0);
-      setMinute(0);
+      setHour(DEFAULT_HOUR);
+      setMinute(DEFAULT_MINUTE);
     }
   }, [editingVideo]);
 
@@ -165,8 +175,8 @@ const VideoUploadForm = ({
 
   const clearSchedule = () => {
     setDate("");
-    setHour(0);
-    setMinute(0);
+    setHour(DEFAULT_HOUR);
+    setMinute(DEFAULT_MINUTE);
   };
 
   const clearForm = () => {
@@ -174,12 +184,8 @@ const VideoUploadForm = ({
     clearSchedule();
   };
 
-  const buildPublishAt = () => {
-    if (!date) return null;
-    const [y, m, d] = date.split("-").map(Number);
-    if (!y || !m || !d) return null;
-    return new Date(Date.UTC(y, m - 1, d, hour, minute, 0, 0)).toISOString();
-  };
+  const publishTime = `${pad2(hour)}:${pad2(minute)}`;
+  const isDefaultTime = hour === DEFAULT_HOUR && minute === DEFAULT_MINUTE;
 
   const handleSubmit = async () => {
     if (submitting) return;
@@ -189,8 +195,8 @@ const VideoUploadForm = ({
     const payload = {
       title: form.title.trim(),
       videoUrl: form.videoUrl.trim(),
-      duration: form.duration.trim(),
-      publishAt: buildPublishAt(), // null → regular queue
+      publishTime, // users' local time
+      publishDate: date || null, // null → regular queue
     };
 
     setSubmitting(true);
@@ -270,24 +276,6 @@ const VideoUploadForm = ({
                 Thumbnail is generated automatically from this link.
               </p>
             </div>
-
-            <div>
-              <label htmlFor="duration" className={labelClass}>
-                Duration
-              </label>
-              <input
-                id="duration"
-                name="duration"
-                type="text"
-                value={form.duration}
-                onChange={handleChange}
-                placeholder="12:34"
-                className={inputClass}
-              />
-              <p className="text-[11px] text-gray-400 mt-1">
-                Optional display only
-              </p>
-            </div>
           </div>
         </div>
 
@@ -295,12 +283,12 @@ const VideoUploadForm = ({
         <div>
           <p className="font-bold text-gray-900 text-sm mb-4 flex items-center gap-2">
             <Clock size={15} className="text-indigo-600" />
-            Schedule (optional)
+            Publish Schedule
           </p>
 
           <div className="rounded-xl border border-gray-200 bg-gray-50/50 p-4">
             <label htmlFor="schedDate" className={labelClass}>
-              Publish Date
+              Specific Date (optional)
             </label>
             <div className="relative">
               <input
@@ -317,7 +305,21 @@ const VideoUploadForm = ({
             </div>
 
             <div className="mt-4">
-              <p className={labelClass}>Publish Time (UTC, 24-hour)</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className={labelClass}>Publish Time (each user's local time, 24-hour)</p>
+                {!isDefaultTime && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHour(DEFAULT_HOUR);
+                      setMinute(DEFAULT_MINUTE);
+                    }}
+                    className="text-[11px] font-semibold text-indigo-600 hover:underline mb-1.5"
+                  >
+                    Reset to 04:00
+                  </button>
+                )}
+              </div>
               <div className="flex items-center justify-center gap-3 py-1">
                 <Wheel values={HOURS} value={hour} onChange={setHour} ariaLabel="Hour" />
                 <span className="text-xl font-bold text-gray-400 pb-0.5">:</span>
@@ -328,19 +330,21 @@ const VideoUploadForm = ({
             {date ? (
               <div className="mt-3 flex items-center justify-between gap-3 rounded-lg bg-indigo-50 border border-indigo-100 px-3 py-2">
                 <p className="text-xs text-indigo-700 font-medium">
-                  Goes live {date} at {pad2(hour)}:{pad2(minute)} UTC
+                  Special video: goes live on {date} at {publishTime} in each user's own time (for 24 hours)
                 </p>
                 <button
                   type="button"
-                  onClick={clearSchedule}
+                  onClick={() => setDate("")}
                   className="text-xs font-semibold text-indigo-600 hover:underline shrink-0"
                 >
-                  Clear
+                  Clear date
                 </button>
               </div>
             ) : (
-              <p className="text-[11px] text-gray-400 mt-3">
-                Leave the date blank to add this video to the regular queue.
+              <p className="text-[11px] text-gray-500 mt-3 leading-relaxed">
+                Joins the daily queue — users get it from the next{" "}
+                <span className="font-semibold">{publishTime}</span> in their own time
+                {isDefaultTime ? " (the default 4 AM)" : ""}. Pick a date to publish it as that day's special video.
               </p>
             )}
           </div>

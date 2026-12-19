@@ -198,6 +198,11 @@ exports.validateProfileStep2 = (req, res, next) => {
   if (req.body.pincode !== undefined && typeof req.body.pincode !== "string") {
     return res.status(400).json({ success: false, message: "Invalid pincode" });
   }
+  // optional at signup (client, 17 Dec) — empty is fine, typed is checked
+  if (!String(req.body.pincode || "").trim()) {
+    req.body.pincode = "";
+    return next();
+  }
   checkPostalCode({ countryIso, state, pincode: req.body.pincode })
     .then((pin) => {
       if (!pin.ok) return res.status(400).json({ success: false, message: pin.message });

@@ -22,9 +22,11 @@ const clinicalVideoSchema = new mongoose.Schema(
       index: true,
     },
 
+    // YogaT20 types are admin-managed (models/YogaType) — checked in the
+    // controllers; here only the key shape is enforced
     yogaType: {
       type: String,
-      enum: ["normal_yoga", "chair_yoga", "high_intensity"],
+      match: /^[a-z0-9_]{2,40}$/,
       required: true,
       index: true,
     },
@@ -64,11 +66,27 @@ const clinicalVideoSchema = new mongoose.Schema(
       index: true,
     },
 
-    // ⏰ Precise UTC publish instant. null → regular queue video.
-    // set  → goes live at this instant, special for 24h.
+    // ⏰ LEGACY precise UTC publish instant (special for 24h). New uploads
+    // use publishTime / publishDate below instead.
     publishAt: {
       type: Date,
       default: null,
+      index: true,
+    },
+
+    // 🌅 Publish time in EACH USER's own timezone ("HH:MM", default 04:00).
+    // No publishDate → queue video, available from the next publishTime after
+    // upload. With publishDate ("YYYY-MM-DD") → special for that date, live
+    // for 24h from that local time. See utils/videoSchedule.js.
+    publishTime: {
+      type: String,
+      default: "04:00",
+      match: /^([01]\d|2[0-3]):[0-5]\d$/,
+    },
+    publishDate: {
+      type: String,
+      default: null,
+      match: /^\d{4}-\d{2}-\d{2}$/,
       index: true,
     },
 

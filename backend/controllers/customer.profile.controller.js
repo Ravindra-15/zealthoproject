@@ -30,7 +30,9 @@ const updateProfile = async (req, res) => {
 
     // 📮 Pincode is checked against the country/state being saved (or the
     // stored ones when this request doesn't change them).
-    if (updates.pincode !== undefined) {
+    // (pincode is optional — an empty one is stored as "" without a check)
+    if (updates.pincode !== undefined && String(updates.pincode).trim() === "") updates.pincode = "";
+    if (updates.pincode !== undefined && updates.pincode !== "") {
       if (typeof updates.pincode !== "string") return errorResponse(res, "Invalid pincode", 400);
       let { countryIso, state } = updates;
       if (countryIso === undefined || state === undefined) {

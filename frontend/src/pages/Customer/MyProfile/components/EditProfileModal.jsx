@@ -234,7 +234,8 @@ export default function EditProfileModal({ user, onClose, onUpdated }) {
     });
     if (locationError) return locationError;
 
-    const pinError = pincodeSubmitError(country?.code, pincode, pinStatus);
+    // 📮 optional — only checked when something is typed
+    const pinError = pincode.trim() ? pincodeSubmitError(country?.code, pincode, pinStatus) : null;
     if (pinError) return pinError;
 
     const phoneError = validatePhone(phoneNumber, phoneCountry);
@@ -423,7 +424,7 @@ export default function EditProfileModal({ user, onClose, onUpdated }) {
             countryIso={resolving ? "" : country?.code}
             stateName={manualState ? form.stateManual || "" : state?.name || ""}
             onStatus={setPinStatus}
-            showRequiredMark
+            required={false}
             wrapperClassName="flex flex-col gap-1"
             labelClassName="block text-xs font-medium text-gray-600"
             inputClassName="w-full border border-gray-200 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:border-orange-400"
