@@ -81,6 +81,34 @@ const checkYogaSlot = async (userId, slotStart, slotEnd = slotStart) => {
   return null;
 };
 
+// ⏩ Booking ahead (client, 29 Dec): before consultations open (opensAt), a
+// member may book ONLY their first consultation in advance, for a date inside
+// the window. One booking at a time: if it's cancelled they may book again.
+// Once the window is open the usual rules apply (no extra limit).
+const ADVANCE_ACTIVE_STATUSES = ["pending", "confirmed"];
+
+/** pure: is another advance booking blocked? */
+const advanceLimitReached = ({ opensAt, now = new Date(), upcomingCount = 0 }) =>
+  !!opensAt && new Date(now) < new Date(opensAt) && Number(upcomingCount) >= 1;
+
+/** null when a NEW booking is allowed, otherwise { status, message } (not used for reschedules) */
+const checkYogaAdvanceLimit = async (userId, now = new Date()) => {
+  const w = windowFor(await activePlans(userId, now));
+  if (!w || now >= w.opensAt) return null;
+  const Appointment = require("../models/Appointment");
+  const upcomingCount = await Appointment.countDocuments({
+    user: userId,
+    platform: PROGRAM,
+    status: { $in: ADVANCE_ACTIVE_STATUSES },
+    scheduledAt: { $gte: now },
+  });
+  if (!advanceLimitReached({ opensAt: w.opensAt, now, upcomingCount })) return null;
+  return {
+    status: 400,
+    message: `You can book only your first consultation in advance. You can book more from ${fmt(w.opensAt)}.`,
+  };
+};
+
 // card filter: still valid for this appointment date
 const cardForSlotQuery = (userId, slotStart, now = new Date()) => ({
   user: userId,
@@ -130,4 +158,15 @@ const bookingWindow = async (userId, now = new Date()) => {
   };
 };
 
-module.exports = { PROGRAM, addMonths, yogaCardWindows, activePlans, windowFor, checkYogaSlot, cardForSlotQuery, bookingWindow };
+module.exports = {
+  PROGRAM,
+  addMonths,
+  yogaCardWindows,
+  activePlans,
+  windowFor,
+  checkYogaSlot,
+  advanceLimitReached,
+  checkYogaAdvanceLimit,
+  cardForSlotQuery,
+  bookingWindow,
+};

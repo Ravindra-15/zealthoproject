@@ -183,9 +183,13 @@ const validateBookingSlot = async ({ userId, doctorId, scheduledAt, viewerTimezo
   if (platform === "yogat20") {
     const slot = new Date(scheduledAt);
     if (!Number.isNaN(slot.getTime())) {
-      const { checkYogaSlot } = require("./yogaBookingWindow.service");
+      const { checkYogaSlot, checkYogaAdvanceLimit } = require("./yogaBookingWindow.service");
       const blocked = await checkYogaSlot(userId, slot, new Date(slot.getTime() + SLOT_DURATION_MINUTES * 60 * 1000));
       if (blocked) return { error: blocked };
+      // ⏩ before consultations open, only the first one can be booked ahead
+      // (new bookings only — reschedules don't come through here)
+      const limited = await checkYogaAdvanceLimit(userId);
+      if (limited) return { error: limited };
     }
   }
 

@@ -39,7 +39,7 @@ export default function TrialSettingsCard({ canEdit, onLoaded }) {
 
   const save = async () => {
     if (!daysOk) return toast.error("Trial length must be 1–90 days");
-    if (!monthsOk) return toast.error("Gap between trials must be 0–36 months");
+    if (!monthsOk) return toast.error("Free trial periodicity must be 0–36 months");
     setSaving(true);
     try {
       const s = await saveTrialSettings({ enabled: form.enabled, durationDays: days, cooldownMonths: months });
@@ -100,7 +100,7 @@ export default function TrialSettingsCard({ canEdit, onLoaded }) {
           </div>
 
           <div>
-            <label htmlFor="trial-gap" className="text-xs font-semibold text-gray-600 mb-1.5 block">Next trial after (months)</label>
+            <label htmlFor="trial-gap" className="text-xs font-semibold text-gray-600 mb-1.5 block">Free trial periodicity (months)</label>
             <input
               id="trial-gap"
               type="number"
