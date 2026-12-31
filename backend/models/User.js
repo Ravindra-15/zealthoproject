@@ -211,6 +211,15 @@ const userSchema = new mongoose.Schema(
       index: true,
     },
 
+    // 🎁 Free consultations already ISSUED for referrals (1 per 3 successful
+    // referrals). Earned = floor(successful / 3); the gap is issued as cards
+    // when the member has Yoga T20 plan time to use them (referralReward.service).
+    referralConsultsIssued: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     // 🔄 Admin-controlled status
     isActive: {
       type: Boolean,

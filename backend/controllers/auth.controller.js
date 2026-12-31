@@ -12,8 +12,13 @@ const Referral = require("../models/Referral");
 const ReferralSetting = require("../models/ReferralSetting");
 const {
   generateUniqueCode,
-  hasReachedReferralLimit,
+  hasActivePaidPlan,
 } = require("../utils/referralCode");
+
+// 🏷️ programs a referral link can come from (anything else is stored as "zealtho")
+const REF_PROGRAMS = ["zealtho", "yogat20", "diabmukt", "mommyfit", "slimfitter"];
+const REF_CODE_RE = /^[A-Z0-9]{6,16}$/;
+const digitsOnly = (v) => String(v || "").replace(/\D/g, "");
 
 // 🔗 Create a pending referral if a valid ref code was used (best-effort, never blocks signup)
 const { accountBlock, phoneHeldByTrashed } = require("../services/userTrash.service");
@@ -26,17 +31,27 @@ const TRASHED_PHONE_MESSAGE =
 
 const attachReferral = async (newUser, refCode) => {
   try {
-    const code = (refCode || "").trim();
-    if (!code) return;
+    // 🛡️ only a plain code string of the expected shape reaches the query
+    // (an object like {"$ne": null} would otherwise match any user)
+    if (typeof refCode !== "string") return;
+    const code = refCode.trim().toUpperCase();
+    if (!REF_CODE_RE.test(code)) return;
     if (newUser.referredBy) return; // already attached
 
     const referrer = await User.findOne({ referralCode: code });
-    // ignore invalid codes or self-referral (and accounts in Trash / deleted)
+    // ignore invalid codes or self-referral (and accounts in Trash / deleted / deactivated)
     if (!referrer || String(referrer._id) === String(newUser._id)) return;
-    if (referrer.trashedAt || referrer.deletedAt) return;
+    if (referrer.trashedAt || referrer.deletedAt || referrer.isActive === false) return;
 
-    // 🚫 referrer already earned the max rewards — no reward possible, don't attach
-    if (await hasReachedReferralLimit(referrer._id)) return;
+    // 🔒 only members with an active paid plan can refer (client, 31 Dec) —
+    // a link shared by someone without a plan is simply ignored
+    if (!(await hasActivePaidPlan(referrer._id))) return;
+
+    // 🚫 a second account of the same person (same mobile / WhatsApp) can't
+    // be used to refer yourself
+    const theirNumbers = [digitsOnly(referrer.phone), digitsOnly(referrer.whatsappNumber)].filter((n) => n.length >= 7);
+    const myNumbers = [digitsOnly(newUser.phone), digitsOnly(newUser.whatsappNumber)].filter((n) => n.length >= 7);
+    if (myNumbers.some((n) => theirNumbers.some((t) => t.endsWith(n) || n.endsWith(t)))) return;
 
     // don't double-create a referral for the same referee
     const already = await Referral.findOne({ referee: newUser._id });
@@ -50,7 +65,7 @@ const attachReferral = async (newUser, refCode) => {
     await Referral.create({
       referrer: referrer._id,
       referee: newUser._id,
-      programId: newUser._lastRefProgram || "zealtho",
+      programId: REF_PROGRAMS.includes(newUser._lastRefProgram) ? newUser._lastRefProgram : "zealtho",
       rewardDays,
       status: "pending",
     });
@@ -509,3 +524,6 @@ exports.googleAuth = async (req, res) => {
     return errorResponse(res, error.message, 500);
   }
 };
+
+// for tests only — not a route
+exports._attachReferral = attachReferral;

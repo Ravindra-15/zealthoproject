@@ -5,7 +5,9 @@ const User = require("../models/User");
 const Referral = require("../models/Referral");
 const {
   ensureReferralCode,
-  MAX_REFERRAL_REWARDS,
+  hasActivePaidPlan,
+  consultsForReferrals,
+  REFERRALS_PER_CONSULT,
 } = require("../utils/referralCode");
 
 // ============================================
@@ -24,32 +26,50 @@ const getMyReferral = async (req, res) => {
       return res.status(404).json({ success: false, message: "User not found" });
     }
 
+    // 🔒 only members with an active paid plan can refer (client, 31 Dec).
+    // No plan → 403 and NO code, so the link can't be obtained by calling the API.
+    if (!(await hasActivePaidPlan(userId))) {
+      return res.status(403).json({
+        success: false,
+        code: "PLAN_REQUIRED",
+        message: "Purchase a plan to access Refer & Earn benefits.",
+      });
+    }
+
     // generate a code lazily for older accounts that don't have one
     const code = await ensureReferralCode(user);
 
     // 📊 stats
-    const referrals = await Referral.find({ referrer: userId }).lean();
+    const referrals = await Referral.find({ referrer: userId }).select("status rewardDays").lean();
     const rewardsApplied = referrals.filter((r) => r.status === "applied");
 
-    const invitesSent = referrals.length;                 // everyone who signed up via the link
-    const friendsJoined = rewardsApplied.length;          // only those who purchased a plan
-    const freeDaysEarned = rewardsApplied.reduce(
-      (sum, r) => sum + (r.rewardDays || 0),
-      0
-    );
+    const signedUp = referrals.length; // everyone who signed up via the link
+    const successful = rewardsApplied.length; // only those who purchased a plan
+    const freeDaysEarned = rewardsApplied.reduce((sum, r) => sum + (r.rewardDays || 0), 0);
+    const consultsEarned = consultsForReferrals(successful);
+    const nextConsultIn = REFERRALS_PER_CONSULT - (successful % REFERRALS_PER_CONSULT);
 
     return res.status(200).json({
       success: true,
       data: {
         referralCode: code,
-        // 🚫 once max rewards are earned the UI blocks further sharing
-        maxRewards: MAX_REFERRAL_REWARDS,
-        limitReached: rewardsApplied.length >= MAX_REFERRAL_REWARDS,
+        // referrals are unlimited now — kept for the other apps' pages
+        maxRewards: null,
+        limitReached: false,
+        referralsPerConsult: REFERRALS_PER_CONSULT,
         stats: {
-          invitesSent,
-          friendsJoined,
-          rewardsCount: rewardsApplied.length,
+          // older keys (other apps read these)
+          invitesSent: signedUp,
+          friendsJoined: successful,
+          rewardsCount: successful,
           freeDaysEarned,
+          // clearer names
+          signedUp,
+          successful,
+          consultsEarned,
+          // issued = cards already created; the rest arrive once there's plan time to use them
+          consultsIssued: Math.min(consultsEarned, Number(user.referralConsultsIssued) || 0),
+          nextConsultIn,
         },
       },
     });
