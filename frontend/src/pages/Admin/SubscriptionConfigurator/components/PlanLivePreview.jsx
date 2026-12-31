@@ -94,7 +94,7 @@ const PlanLivePreview = ({ form, planId, programId }) => {
       )}
 
       <div className="space-y-2 pt-4 border-t border-gray-100">
-        <StatusRow label="Select your Tenure">
+        <StatusRow label="Select your Plan">
           {!draftPlan.isActive
             ? "Not shown (inactive)"
             : tenurePosition

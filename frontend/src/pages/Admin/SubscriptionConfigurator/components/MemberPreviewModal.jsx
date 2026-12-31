@@ -2,7 +2,7 @@
  * ============================================
  * ADMIN MODULE — Preview as Member
  * ============================================
- * Shows the "Select your Tenure" screen a new member gets, with the chosen
+ * Shows the "Select your Plan" screen a new member gets, with the chosen
  * plan outlined. Preview only: the buttons do nothing.
  * ============================================
  */
@@ -54,7 +54,7 @@ const MemberPreviewModal = ({ plan, plans, programLabel, onClose }) => {
           <div className="px-6 sm:px-8 py-8">
             <div className="text-center mb-8">
               <h2 className="text-2xl sm:text-3xl font-bold text-gray-800 mb-2">
-                Select your Tenure
+                Select your Plan
               </h2>
               <p className="text-sm text-gray-500">
                 Hey{" "}
