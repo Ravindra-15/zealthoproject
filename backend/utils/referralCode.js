@@ -1,19 +1,43 @@
 // utils/referralCode.js
 // Generates a short, unique, URL-safe referral code and ensures it's
 // assigned to a user. Used at signup and lazily for older accounts.
+// Also holds the referral rules shared by signup, purchase and the API.
 
+const crypto = require("crypto");
 const User = require("../models/User");
-const Referral = require("../models/Referral");
+const ProgramSubscription = require("../models/ProgramSubscription");
 
-// 🎁 Max number of referrals that can earn a reward, per referrer
-const MAX_REFERRAL_REWARDS = 24;
+// 🎁 Referrals are UNLIMITED (client, 31 Dec — the old cap of 24 is gone).
+// Every REFERRALS_PER_CONSULT successful referrals also earn the referrer one
+// free doctor consultation (3 → 1, 6 → 2 …), on top of the free Yoga T20 days.
+const REFERRALS_PER_CONSULT = 3;
 
-// 🎲 Random 8-char code (uppercase letters + digits, no ambiguous chars)
+// 🔒 Only members with an ACTIVE PAID plan may refer (client, 31 Dec).
+// A free trial doesn't count; a plan earned through referrals does (it is a
+// paid-status Yoga T20 plan). Checked on the server wherever a referral is
+// created or a referral link is handed out, so nobody without a plan can
+// refer by calling the API directly.
+const hasActivePaidPlan = async (userId, now = new Date()) =>
+  !!(await ProgramSubscription.exists({
+    customer: userId,
+    isTrial: { $ne: true },
+    status: "active",
+    paymentStatus: { $ne: "failed" },
+    startDate: { $lte: now },
+    endDate: { $gt: now },
+  }));
+
+// 🧮 free consultations earned for this many successful referrals
+const consultsForReferrals = (successful) =>
+  Math.floor(Math.max(0, Number(successful) || 0) / REFERRALS_PER_CONSULT);
+
+// 🎲 Random 8-char code (uppercase letters + digits, no ambiguous chars).
+// crypto, not Math.random, so codes can't be predicted.
 const makeCode = () => {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // no 0/O/1/I
   let code = "";
   for (let i = 0; i < 8; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
+    code += chars[crypto.randomInt(chars.length)];
   }
   return code;
 };
@@ -38,18 +62,10 @@ const ensureReferralCode = async (user) => {
   return code;
 };
 
-// 🚫 True once the referrer has already earned MAX_REFERRAL_REWARDS rewards
-const hasReachedReferralLimit = async (referrerId) => {
-  const applied = await Referral.countDocuments({
-    referrer: referrerId,
-    status: "applied",
-  });
-  return applied >= MAX_REFERRAL_REWARDS;
-};
-
 module.exports = {
   generateUniqueCode,
   ensureReferralCode,
-  hasReachedReferralLimit,
-  MAX_REFERRAL_REWARDS,
+  hasActivePaidPlan,
+  consultsForReferrals,
+  REFERRALS_PER_CONSULT,
 };

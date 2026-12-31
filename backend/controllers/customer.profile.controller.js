@@ -12,7 +12,9 @@ const { checkPostalCode } = require("../utils/postalCode");
 
 const getProfile = async (req, res) => {
   try {
-    const user = await User.findById(req.user.id);
+    // 🔒 the referral code is handed out only by /customer/referral/me, which
+    // checks for an active plan — never in the profile
+    const user = await User.findById(req.user.id).select("-referralCode -referralConsultsIssued");
     if (!user) return errorResponse(res, "User not found", 404);
     return successResponse(res, { user }, "Profile fetched", 200);
   } catch (err) {

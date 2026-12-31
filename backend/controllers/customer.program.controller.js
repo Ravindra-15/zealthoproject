@@ -4,7 +4,7 @@ const User = require("../models/User");
 const Referral = require("../models/Referral");
 const Notification = require("../models/Notification");
 const FreeConsultCard = require("../models/FreeConsultCard");
-const { hasReachedReferralLimit } = require("../utils/referralCode");
+const { issueReferralConsults } = require("../services/referralReward.service");
 const { resolveCustomerCurrency } = require("../utils/resolveCustomerCurrency.util");
 const paypal = require("../utils/paypal.util");
 const PaymentTransaction = require("../models/PaymentTransaction");
@@ -93,32 +93,43 @@ const generateFreeConsultCards = async ({
 };
 // 🎁 Grant the referrer their reward: `rewardDays` of yogaT20 (new or stacked).
 // Fires once, when the referred friend buys their FIRST paid plan.
+// Referrals are unlimited (client, 31 Dec); every 3 successful ones also earn
+// the referrer a free consultation (referralReward.service).
 const grantReferralReward = async (refereeId) => {
+  let claimed = null;
   try {
-    // find a pending referral where this buyer is the referee
-    const referral = await Referral.findOne({
-      referee: refereeId,
-      status: "pending",
-    });
-    console.log("REFERRAL FOUND:", referral ? referral._id : "none");
-    if (!referral) return;
+    const pending = await Referral.findOne({ referee: refereeId, status: "pending" }).lean();
+    if (!pending) return;
 
-    // only on the referee's FIRST paid subscription
+    // only on the referee's FIRST paid subscription (free referral-reward plans
+    // they earned themselves don't count as a purchase)
     const paidCount = await ProgramSubscription.countDocuments({
       customer: refereeId,
       paymentStatus: "paid",
+      transactionId: { $not: /^REF_/ },
     });
-    if (paidCount > 1) {
-      // not their first — leave referral pending? No: first purchase already passed.
-      // We only reward on the first, so if somehow >1, skip.
-      return;
-    }
+    if (paidCount > 1) return;
+
+    // the referrer must still be a real, active account
+    const referrerUser = await User.findById(pending.referrer).select("countryIso trashedAt deletedAt isActive");
+    if (!referrerUser || referrerUser.trashedAt || referrerUser.deletedAt || referrerUser.isActive === false) return;
+
+    // 🔒 claim it atomically: two purchase confirmations arriving together
+    // (direct + PayPal capture) can never reward the same referral twice
+    claimed = await Referral.findOneAndUpdate(
+      { _id: pending._id, status: "pending" },
+      { $set: { status: "applied", appliedAt: new Date() } },
+      { new: true }
+    );
+    if (!claimed) return;
+    const referral = claimed;
 
     const rewardDays = referral.rewardDays || 0;
-    if (rewardDays <= 0) return;
-
-    // 🚫 referrer already earned the max number of rewards — no more free Yoga T20
-    if (await hasReachedReferralLimit(referral.referrer)) return;
+    if (rewardDays <= 0) {
+      // no free days configured — still a successful referral (counts for consultations)
+      await issueReferralConsults(referral.referrer);
+      return;
+    }
 
     // 🟧 Reward is always a yogaT20 subscription — new, or stacked onto existing yogaT20
     const now = new Date();
@@ -133,7 +144,6 @@ const grantReferralReward = async (refereeId) => {
     const endDate = new Date(startDate);
     endDate.setDate(endDate.getDate() + rewardDays);
 
-    const referrerUser = await User.findById(referral.referrer).select("countryIso");
     const { currency: rewardCurrency, fxRateAtPurchase: rewardFxRate } =
       await resolveCustomerCurrency(referrerUser);
 
@@ -152,15 +162,15 @@ const grantReferralReward = async (refereeId) => {
       referralCode: null,
       paymentStatus: "paid",
       paymentProvider: "manual",
-      transactionId: "REF_" + Date.now(),
+      transactionId: "REF_" + String(referral._id), // one reward per referral
       status: "active",
       startDate,
       endDate,
     });
+    claimed = null; // reward is in place — nothing to undo from here on
 
-    referral.status = "applied";
-    referral.appliedAt = new Date();
-    await referral.save();
+    // 🎁 every 3 successful referrals → a free consultation
+    await issueReferralConsults(referral.referrer);
 
     // 🔔 Notify the referrer
     try {
@@ -175,6 +185,10 @@ const grantReferralReward = async (refereeId) => {
     } catch (e) {}
   } catch (err) {
     console.log("GRANT REFERRAL REWARD ERROR:", err.message);
+    // the reward plan couldn't be created — put the referral back so it can be retried
+    if (claimed) {
+      await Referral.updateOne({ _id: claimed._id, status: "applied" }, { $set: { status: "pending", appliedAt: null } }).catch(() => {});
+    }
   }
 };
 
@@ -388,7 +402,7 @@ const subscribeToProgram = async (req, res) => {
       amount,
       currency: purchaseCurrency,
       fxRateAtPurchase,
-      referralCode: referralCode?.trim() || null,
+      referralCode: typeof referralCode === "string" ? referralCode.trim().slice(0, 32) || null : null,
       paymentStatus: "paid",
       paymentProvider: "manual",
       transactionId,
@@ -421,6 +435,8 @@ const subscribeToProgram = async (req, res) => {
         startDate,
         endDate,
       });
+      // 🎁 referral consultations earned while there was no plan time to use them
+      if (programId === "yogat20") await issueReferralConsults(customerId);
     }
 
     return res.status(201).json({
@@ -749,6 +765,8 @@ const finalizeSubscriptionTx = async (tx) => {
     } catch (err) {
       console.error("[PAYPAL SUB] free consult cards failed:", err.message);
     }
+    // 🎁 referral consultations earned while there was no plan time to use them
+    if (programId === "yogat20") await issueReferralConsults(customerId);
   }
 
   return { tx, record: subscription };
@@ -1033,4 +1051,5 @@ module.exports = {
   getMySubscriptions,
   getProgramStatus,
   cancelSubscription,
+  _grantReferralReward: grantReferralReward, // for tests only — not a route
 };

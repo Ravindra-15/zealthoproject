@@ -70,6 +70,12 @@ const freeConsultCardSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    // 🏷️ where the card came from: a paid plan, or referrals (1 per 3)
+    source: {
+      type: String,
+      enum: ["plan", "referral"],
+      default: "plan",
+    },
   },
   { timestamps: true }
 );
