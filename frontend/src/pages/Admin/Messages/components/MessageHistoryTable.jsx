@@ -5,6 +5,7 @@
 import React from "react";
 import { Mail, CheckCircle2, AlertTriangle, XCircle, Loader2 } from "lucide-react";
 import { AVAILABLE_PROGRAMS } from "../../../../context/SelectedProgramContext";
+import { segmentLabel } from "../../../../services/adminMessageService";
 
 const PROGRAM_LABELS = Object.fromEntries(AVAILABLE_PROGRAMS.map((p) => [p.id, p.label]));
 
@@ -54,8 +55,12 @@ const Reach = ({ m, inline = false }) => {
   );
 };
 
-const audienceLabel = (m) =>
-  m.audienceType === "doctors" ? "All doctors" : PROGRAM_LABELS[m.programId] || m.programId;
+// "Yoga T20 · Plan expired" — older messages (no segment) read as all customers
+const audienceLabel = (m) => {
+  if (m.audienceType === "doctors") return "All doctors";
+  const program = PROGRAM_LABELS[m.programId] || m.programId;
+  return m.segment && m.segment !== "all" ? `${program} · ${segmentLabel(m.segment)}` : program;
+};
 
 const MessageHistoryTable = ({ messages = [], loading = false }) => {
   if (loading) {
