@@ -14,7 +14,7 @@ const sendMessage = async (req, res) => {
   let uploadedImagePath = null;
 
   try {
-    const { title, body, audienceType, programId, channels } = req.body;
+    const { title, body, audienceType, programId, channels, segment } = req.body;
 
     let imageUrl = null;
     let imagePath = null;
@@ -31,9 +31,14 @@ const sendMessage = async (req, res) => {
       imagePath,
       audienceType,
       programId: audienceType === "customers" ? programId : null,
+      segment,
       channels,
       sentBy: req.admin._id,
     });
+    if (result.error) {
+      if (uploadedImagePath && fs.existsSync(uploadedImagePath)) fs.unlinkSync(uploadedImagePath);
+      return res.status(result.error.status).json({ success: false, message: result.error.message });
+    }
 
     const parts = [];
     if (channels.includes("email")) parts.push(`${result.recipientCount} by email`);
@@ -60,8 +65,8 @@ const sendMessage = async (req, res) => {
 // ============================================
 const getRecipientCount = async (req, res) => {
   try {
-    const { audienceType, programId } = req.query;
-    const counts = await messageService.countRecipients({ audienceType, programId });
+    const { audienceType, programId, segment } = req.query;
+    const counts = await messageService.countRecipients({ audienceType, programId, segment });
     // `count` kept for older clients = email recipients
     return res.status(200).json({ success: true, data: { count: counts.email, ...counts } });
   } catch (err) {

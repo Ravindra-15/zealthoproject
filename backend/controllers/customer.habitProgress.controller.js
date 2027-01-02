@@ -21,6 +21,52 @@ const ProgramSubscription = require("../models/ProgramSubscription");
 const { buildProgressReport } = require("../services/progressReport.service");
 
 const ALLOWED_PROGRAMS = ["yogat20", "diabmukt", "mommyfit", "slimfitter"];
+const dailyLogReminder = require("../services/dailyLogReminder.service");
+
+// ============================================
+// ⏰ IS A DAILY LOG MISSING? (8 PM reminder popup)
+// GET /api/customer/habit-progress/pending?programId=yogat20
+// → { required, date, evening, habits } — see dailyLogReminder.service
+// ============================================
+const getPendingLog = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const { programId } = req.query;
+    if (typeof programId !== "string" || !ALLOWED_PROGRAMS.includes(programId)) {
+      return res.status(400).json({ success: false, message: "Valid programId is required" });
+    }
+    const data = await dailyLogReminder.getPendingLog(userId, programId);
+    return res.status(200).json({ success: true, data });
+  } catch (err) {
+    console.error("[CUSTOMER PENDING LOG ERROR]:", err);
+    return res.status(500).json({ success: false, message: "Failed to check your progress log" });
+  }
+};
+
+// ============================================
+// 💾 SAVE A WHOLE DAY (today or yesterday only)
+// POST /api/customer/habit-progress/day  body: { programId, date: "YYYY-MM-DD", values: [{ habitId, value }] }
+// ============================================
+const saveDayProgress = async (req, res) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ success: false, message: "Unauthorized" });
+    const { programId, date, values } = req.body || {};
+    if (typeof programId !== "string" || !ALLOWED_PROGRAMS.includes(programId)) {
+      return res.status(400).json({ success: false, message: "Valid programId is required" });
+    }
+    const result = await dailyLogReminder.saveDay(userId, programId, date, values);
+    if (result.error) {
+      return res.status(result.error.status).json({ success: false, code: result.error.code, message: result.error.message });
+    }
+    return res.status(200).json({ success: true, message: "Progress saved", data: result });
+  } catch (err) {
+    if (err?.code === 11000) return res.status(200).json({ success: true, message: "Progress saved" });
+    console.error("[CUSTOMER SAVE DAY PROGRESS ERROR]:", err);
+    return res.status(500).json({ success: false, message: "Failed to save progress" });
+  }
+};
 
 // 🕒 Returns today's date at UTC midnight (used as the logDate key)
 const getTodayUTC = () => {
@@ -305,4 +351,6 @@ module.exports = {
     getHabitsWithProgress,
     saveHabitProgress,
     getProgressReport,
+    getPendingLog,
+    saveDayProgress,
 };

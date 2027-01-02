@@ -7,6 +7,18 @@
 
 const { MESSAGE_LIMITS, DOCTOR_MESSAGES_ENABLED } = require("../utils/messageConstants");
 const { PROGRAM_IDS } = require("../models/BroadcastMessage");
+const { SEGMENT_KEYS } = require("../utils/broadcastSegments");
+const { sanitizeRichText } = require("../utils/sanitizeRichText");
+
+// 🎯 recipient group — only for customer messages; missing → "all" (older clients)
+const readSegment = (audienceType, raw) => {
+  if (audienceType !== "customers") return { segment: "all" };
+  if (raw === undefined || raw === null || raw === "") return { segment: "all" };
+  if (typeof raw !== "string" || !SEGMENT_KEYS.includes(raw)) {
+    return { error: `segment must be one of: ${SEGMENT_KEYS.join(", ")}` };
+  }
+  return { segment: raw };
+};
 
 const isNonEmptyString = (val) => typeof val === "string" && val.trim().length > 0;
 
@@ -39,7 +51,12 @@ const validateSendMessage = (req, res, next) => {
   if (!isNonEmptyString(body)) {
     return res.status(400).json({ success: false, message: "Body is required" });
   }
-  const visibleBodyLength = countVisibleChars(body);
+  if (body.length > MESSAGE_LIMITS.BODY_MAX * 10) {
+    return res.status(400).json({ success: false, message: "Body HTML too large" });
+  }
+  // 🛡️ clean on the server too — the page's DOMPurify can be skipped by a direct request
+  const cleanBody = sanitizeRichText(body);
+  const visibleBodyLength = countVisibleChars(cleanBody);
   if (visibleBodyLength === 0) {
     return res.status(400).json({ success: false, message: "Body is required" });
   }
@@ -49,10 +66,6 @@ const validateSendMessage = (req, res, next) => {
       message: `Body cannot exceed ${MESSAGE_LIMITS.BODY_MAX} characters`,
     });
   }
-  if (body.length > MESSAGE_LIMITS.BODY_MAX * 10) {
-    return res.status(400).json({ success: false, message: "Body HTML too large" });
-  }
-
   if (!["customers", "doctors"].includes(audienceType)) {
     return res.status(400).json({
       success: false,
@@ -93,8 +106,13 @@ const validateSendMessage = (req, res, next) => {
     return res.status(400).json({ success: false, message: "Pick at least one way to send: Email or WhatsApp" });
   }
 
+  const seg = readSegment(audienceType, req.body.segment);
+  if (seg.error) return res.status(400).json({ success: false, message: seg.error });
+
   req.body.channels = channels;
+  req.body.segment = seg.segment;
   req.body.title = title.trim();
+  req.body.body = cleanBody;
   next();
 };
 
@@ -119,6 +137,10 @@ const validateRecipientCountQuery = (req, res, next) => {
       message: `programId must be one of: ${PROGRAM_IDS.join(", ")}`,
     });
   }
+
+  const seg = readSegment(audienceType, req.query.segment);
+  if (seg.error) return res.status(400).json({ success: false, message: seg.error });
+  req.query.segment = seg.segment;
 
   next();
 };

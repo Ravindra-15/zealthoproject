@@ -47,6 +47,14 @@ const broadcastMessageSchema = new mongoose.Schema(
       default: null,
     },
 
+    // 🎯 which customers of the program (utils/broadcastSegments); "all" for
+    // doctor messages and for messages sent before groups existed
+    segment: {
+      type: String,
+      enum: ["all", "plan_active", "trial_active", "trial_not_purchased", "plan_expired"],
+      default: "all",
+    },
+
     status: {
       type: String,
       enum: ["sending", "sent", "partially_failed", "failed"],

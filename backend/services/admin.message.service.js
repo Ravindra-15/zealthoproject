@@ -15,6 +15,7 @@ const BroadcastMessage = require("../models/BroadcastMessage");
 const { sendBroadcastMessageEmail } = require("./email.service");
 const { sendWhatsApp, normalizePhone, isWhatsAppLive } = require("./whatsapp.service");
 const { customerWhatsAppTo, doctorWhatsAppTo, CUSTOMER_WHATSAPP_FIELDS } = require("../utils/whatsappRecipient");
+const { customerIdsForSegment } = require("../utils/broadcastSegments");
 
 const BATCH_SIZE = 10;
 const BATCH_DELAY_MS = 500;
@@ -33,7 +34,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // email (or a valid mobile) is just skipped on that channel.
 const uniq = (list) => [...new Set(list.filter(Boolean))];
 
-const resolveRecipients = async ({ audienceType, programId }) => {
+// 🎯 segment (customers only): all | plan_active | trial_active |
+// trial_not_purchased | plan_expired — worked out from subscriptions at send time
+const resolveRecipients = async ({ audienceType, programId, segment = "all" }) => {
   if (audienceType === "doctors") {
     const doctors = await Doctor.find({ isActive: true })
       .select("personalEmail phone whatsapp")
@@ -44,12 +47,10 @@ const resolveRecipients = async ({ audienceType, programId }) => {
     };
   }
 
-  // audienceType === "customers"
-  const customerIds = await ProgramSubscription.distinct("customer", {
-    programId,
-    customer: { $ne: null },
-  });
-  const users = await User.find({ _id: { $in: customerIds }, trashedAt: null, deletedAt: null })
+  // audienceType === "customers" — the chosen group of this program's customers
+  const customerIds = await customerIdsForSegment(ProgramSubscription, programId, segment);
+  // active accounts only: not in Trash, not deleted, not deactivated
+  const users = await User.find({ _id: { $in: customerIds }, trashedAt: null, deletedAt: null, isActive: { $ne: false } })
     .select(`email ${CUSTOMER_WHATSAPP_FIELDS}`)
     .lean();
   // 📱 WhatsApp number if they gave one, else their mobile / phone
@@ -136,12 +137,18 @@ const createAndSendMessage = async ({
   imagePath, // absolute disk path, for the inline-image attachment
   audienceType,
   programId,
+  segment = "all",
   channels = ["email"],
   sentBy,
 }) => {
-  const all = await resolveRecipients({ audienceType, programId });
+  const group = audienceType === "customers" ? segment : "all";
+  const all = await resolveRecipients({ audienceType, programId, segment: group });
   const emails = channels.includes("email") ? all.emails : [];
   const phones = channels.includes("whatsapp") ? all.phones : [];
+  // nobody in this group on the chosen channels → nothing to send, nothing logged
+  if (!emails.length && !phones.length) {
+    return { error: { status: 400, message: "No one in this group can be reached on the chosen channels." } };
+  }
 
   const message = await BroadcastMessage.create({
     title,
@@ -149,6 +156,7 @@ const createAndSendMessage = async ({
     imageUrl: imageUrl || null,
     audienceType,
     programId: audienceType === "customers" ? programId : null,
+    segment: group,
     channels,
     status: "sending",
     recipientCount: emails.length,
@@ -170,8 +178,12 @@ const createAndSendMessage = async ({
 // ============================================
 // 🔢 PREVIEW RECIPIENT COUNT (before sending)
 // ============================================
-const countRecipients = async ({ audienceType, programId }) => {
-  const { emails, phones } = await resolveRecipients({ audienceType, programId });
+const countRecipients = async ({ audienceType, programId, segment = "all" }) => {
+  const { emails, phones } = await resolveRecipients({
+    audienceType,
+    programId,
+    segment: audienceType === "customers" ? segment : "all",
+  });
   return { email: emails.length, whatsapp: phones.length, whatsappLive: isWhatsAppLive() };
 };
 
